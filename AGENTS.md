@@ -1,0 +1,3 @@
+# Mate engineering contract
+
+Act as technical lead. Preserve fast local-first behavior and keep design decisions in numbered ADRs. Write small tests before security-sensitive changes, update roadmap accurately, keep platform-specific claims evidence-based. Never use secrets from the host or publish data outside the repo. Explicitly review file and process boundaries. Prefer typed Rust commands and TS contracts, small dependencies, accessible UI; work in branches once the foundation exists. Commit safe source only. All new providers must document official auth and permission model and pass mock cancellation tests. No unprompted paid inference, no token extraction, no approval bypass. See SECURITY.md and docs/.

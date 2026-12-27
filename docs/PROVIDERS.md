@@ -1,0 +1,8 @@
+# Provider integration
+Reference date: 2026-12-27
+
+- Codex: [Codex as a platform](https://developers.openai.com/blog/codex-as-a-platform), official CLI installation and user sign-in first. `codex login` uses the provider's documented route; read-only `codex exec` is the limited baseline. Full app-server with native approvals is the next milestone. [Open-source Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) requires its official client registration, consent scopes, token renewal and preview limitations, and is not implemented here.
+- Claude: [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). A product that runs Claude Code must comply with Commercial Terms and conditions (unless mutually agreed otherwise). End users can authenticate directly via the official, unmodified binary using their own eligible subscription or supported credential. Do not modify the binary or disable auth methods. Do not implement third-party Claude.ai OAuth, collect/store/intermediate session tokens, or resell usage. Mate does not accept terms on users' behalf or bundle this binary. Launching the interactive CLI is a next-milestone feature requiring review; this foundation detects installation only.
+- Own models later: prefer CLI/ACP and local Ollama CLI, with explicit model choice and capabilities, streaming, cancellation and approval gates. No hidden cloud fallback or embedded API inference.
+
+Installed version and login are not entitlement checks; provider policies may change. A successful authenticated turn verifies that specific request's eligibility. No paid inference was needed for foundation tests.

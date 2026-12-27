@@ -1,0 +1,14 @@
+# Reference implementations: not forks
+
+Reviewed 2026-12-27. Mate is an original implementation; no upstream UI or source copied.
+
+- T3 Code [architecture](https://github.com/pingdotgg/t3code/blob/main/docs/internals/01_architecture.md): a server owns agent processes, terminal, Git and filesystem; frontend communicates through its protocol. Its [provider adapters](https://github.com/pingdotgg/t3code/blob/main/docs/internals/03_providers.md) isolate vendor adapters, use capability discovery, ACP and a normalized event log; honor native approvals and avoid private credential readers. [Installation and login](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md): users install provider CLIs and authenticate with them.
+- Orca [native chat](https://orca.dev/docs/agents/native-chat) offers structured chat and raw terminal; its [Claude Code](https://orca.dev/docs/agents/claude-code) and [Codex](https://orca.dev/docs/agents/codex) guides use vendor CLI auth and workspace context.
+- Both references have Electron desktop foundations. Mate uses Tauri 2 system webview plus Rust as a deliberate distribution/runtime trade-off, not a measured speed claim. See ADR 001 and PERFORMANCE.
+- Mate follows the CLI-first approach: no inference REST API, account token proxy, OAuth or required API keys in milestones M0-M2. User credentials remain entirely within installed official agents; control plane parses structured output while native permission policies remain in force. For user-owned models prefer installed compatible CLI/ACP or Ollama's local CLI before considering API endpoints. No obligatory cloud service.
+- T3's full thread and approval protocol and Orca's interactive PTY/worktrees are roadmap, not claims of parity.
+
+## Concrete source references
+- T3 Code [Codex adapter at pinned revision](https://github.com/pingdotgg/t3code/blob/ef8f58e07b87cdf63892476e9f7b1fdc13a0594e/apps/server/src/orchestration-v2/Adapters/CodexAdapterSupport.ts) and [JSON-RPC transport](https://github.com/pingdotgg/t3code/blob/main/packages/effect-codex-app-server/src/protocol.ts): local app-server, stdio protocol and lifecycle.
+- T3 Code [Claude provider at pinned revision](https://github.com/pingdotgg/t3code/blob/ef8f58e07b87cdf63892476e9f7b1fdc13a0594e/apps/server/src/provider/ClaudeProvider.ts): official Agent SDK and pathToClaudeCodeExecutable. Mate will prefer interactive original CLI on review of policy.
+- Orca [Codex app-server connection](https://github.com/stablyai/orca/blob/62a354368bf03cae64e717c7b49af5c48c6c035d/src/main/codex/app-server/codex-app-server-connection.ts) and [Claude stream-json connection](https://github.com/stablyai/orca/blob/62a354368bf03cae64e717c7b49af5c48c6c035d/src/main/claude/claude-stream-json-connection.ts): process integration and provider-specific output. These patterns support a local agent adapter boundary rather than a direct inference API.

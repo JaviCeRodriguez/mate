@@ -42,5 +42,6 @@ test("desktop preview and agent safety", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
   await page.getByRole("button", { name: "src", exact: true }).click();
   await page.getByRole("button", { name: "index.ts", exact: true }).click();
+  await expect(page.locator(".cm-content")).toContainText("greet");
   await page.screenshot({ path: "screenshots/mate-workspace.png" });
 });

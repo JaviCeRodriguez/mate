@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright');
+const origin=process.env.PREVIEW_URL||'http://127.0.0.1:4180/mate/';
+const target=process.env.REVIEW_OUTPUT||'web/dist/review';
+await mkdir(target,{recursive:true});
+const browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{}),args:['--disable-gpu']});
+const errors=[];
+try{
+  for(const [name,viewport] of [['desktop',{width:1440,height:1000}],['mobile',{width:390,height:844}]]){
+    const page=await browser.newPage({viewport,reducedMotion:'reduce'});
+    page.on('pageerror',e=>errors.push(String(e)));
+    for(const [route,key] of [['','landing'],['docs/getting-started/','docs'],['docs/roadmap/','roadmap']]){
+      const response=await page.goto(new URL(route,origin).href);
+      assert.equal(response.status(),200);
+      assert.equal(await page.locator('h1').count(),1);
+      await page.evaluate(()=>document.fonts.ready);
+      const geom=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth,body:document.body.scrollWidth}));
+      assert.ok(geom.scroll<=geom.width+1&&geom.body<=geom.width+1, name+' '+key+' overflows: '+JSON.stringify(geom));
+      if(await page.locator('.reveal').count()) assert.equal(await page.locator('.reveal').first().evaluate(el=>getComputedStyle(el).opacity),'1');
+      await page.screenshot({path:resolve(target,name+'-'+key+'.png'),fullPage:key!=='roadmap',animations:'disabled'});
+    }
+    await page.goto(origin);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('href')),'#main','Skip link first in focus order');
+    if(name==='mobile'){
+      await page.locator('.mobile-nav summary').click();
+      await page.locator('.mobile-nav a').filter({hasText:'Docs'}).click();
+      assert.equal(await page.locator('h1').innerText(),'Overview');
+      await page.locator('.doc-mobile summary').click();
+      await page.locator('.doc-mobile a').filter({hasText:'Agent providers'}).click();
+      assert.equal(await page.locator('h1').innerText(),'Agent providers');
+    } else {
+      await page.locator('.topnav a').filter({hasText:'Docs'}).click();
+      assert.equal(await page.locator('h1').innerText(),'Overview');
+      await page.locator('.docs-nav a').filter({hasText:'Agent providers'}).click();
+      assert.equal(await page.locator('h1').innerText(),'Agent providers');
+    }
+    await page.close();
+  }
+  const motion=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'no-preference'});
+  await motion.goto(origin);
+  assert.notEqual(await motion.locator('.studio').evaluate(el=>getComputedStyle(el).animationName),'none');
+  await motion.locator('.section').first().scrollIntoViewIfNeeded();
+  await motion.waitForFunction(()=>document.querySelector('.section')?.classList.contains('is-visible'));
+  await motion.waitForFunction(()=>getComputedStyle(document.querySelector('.section')).opacity==='1');
+  await motion.close();
+  const nojs=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844}});
+  await nojs.goto(origin);
+  assert.equal(await nojs.locator('.section').first().evaluate(el=>getComputedStyle(el).opacity),'1');
+  await nojs.close();
+  assert.deepEqual(errors,[],'Browser exceptions');
+  console.log('Browser review passed: desktop/mobile layouts, docs navigation, keyboard order, reduced motion, reveal on scroll, and no-JS visibility.');
+}finally{await browser.close();}

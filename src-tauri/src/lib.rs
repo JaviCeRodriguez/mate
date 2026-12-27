@@ -1,20 +1,23 @@
+mod protocol;
 mod provider;
+mod sessions;
+mod terminal;
 mod workspace;
 use serde::Serialize;
 use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        mpsc, Arc, Mutex,
     },
+    time::Duration,
 };
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-
 #[derive(Default)]
 struct MateState {
     root: Mutex<Option<PathBuf>>,
-    run: Arc<Mutex<Option<(String, Arc<AtomicBool>)>>>,
+    run: Arc<Mutex<Option<provider::RunControl>>>,
 }
 fn root(state: &MateState) -> Result<PathBuf, String> {
     state
@@ -24,13 +27,20 @@ fn root(state: &MateState) -> Result<PathBuf, String> {
         .clone()
         .ok_or("Open a workspace first".into())
 }
+fn storage(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("sessions"))
+}
 #[derive(Serialize)]
 struct WorkspaceInfo {
     name: String,
 }
 #[tauri::command]
 async fn open_workspace(app: AppHandle) -> Result<Option<WorkspaceInfo>, String> {
-    let (sender, receiver) = std::sync::mpsc::channel();
+    let (sender, receiver) = mpsc::channel();
     app.dialog().file().pick_folder(move |picked| {
         let _ = sender.send(picked);
     });
@@ -40,16 +50,17 @@ async fn open_workspace(app: AppHandle) -> Result<Option<WorkspaceInfo>, String>
         .map_err(|e| e.to_string())?;
     let Some(path) = picked else { return Ok(None) };
     let folder = path.into_path().map_err(|e| e.to_string())?;
-    let root = workspace::canonical_root(&folder)?;
+    let selected = workspace::canonical_root(&folder)?;
     let state = app.state::<MateState>();
-    if state.run.lock().map_err(|e| e.to_string())?.is_some() {
-        return Err("Cancel the running agent before changing workspace".into());
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    if active.is_some() {
+        return Err("Cancel the active provider before changing workspace".into());
     }
     let name = folder
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Workspace".into());
-    *state.root.lock().map_err(|e| e.to_string())? = Some(root);
+    *state.root.lock().map_err(|e| e.to_string())? = Some(selected);
     Ok(Some(WorkspaceInfo { name }))
 }
 #[tauri::command]
@@ -86,39 +97,199 @@ fn get_providers() -> Vec<provider::Provider> {
     provider::providers()
 }
 #[tauri::command]
+fn list_sessions(
+    app: AppHandle,
+    state: State<MateState>,
+) -> Result<Vec<sessions::SessionInfo>, String> {
+    Ok(sessions::list(&storage(&app)?, &root(&state)?))
+}
+#[tauri::command]
+async fn discover_models(app: AppHandle) -> Result<Vec<provider::Model>, String> {
+    let state = app.state::<MateState>();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let stored = state.run.clone();
+    let folder;
+    {
+        let mut active = stored.lock().map_err(|e| e.to_string())?;
+        if active.is_some() {
+            return Err("Stop active provider first".into());
+        }
+        folder = root(&state)?;
+        *active = Some(provider::RunControl {
+            id: "model-discovery".into(),
+            cancel: cancel.clone(),
+            sender: tx,
+            terminal: false,
+        });
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || provider::models(&folder, &cancel))
+        .await
+        .map_err(|e| e.to_string());
+    if let Ok(mut active) = stored.lock() {
+        *active = None;
+    }
+    result?
+}
+#[tauri::command]
 fn start_agent(
     app: AppHandle,
     state: State<MateState>,
     prompt: String,
     run_id: String,
+    session_id: Option<String>,
+    model: Option<String>,
+    writable: bool,
 ) -> Result<(), String> {
-    if prompt.trim().is_empty() || prompt.len() > 32000 || run_id.len() > 100 {
-        return Err("Invalid prompt or run ID".into());
+    if prompt.trim().is_empty()
+        || prompt.len() > 32000
+        || !sessions::valid_id(&run_id)
+        || session_id
+            .as_ref()
+            .is_some_and(|id| !sessions::valid_id(id))
+        || model
+            .as_ref()
+            .is_some_and(|m| m.is_empty() || m.len() > 128)
+    {
+        return Err("Invalid prompt, model or session ID".into());
     }
-    let folder = root(&state)?;
     let mut active = state.run.lock().map_err(|e| e.to_string())?;
     if active.is_some() {
-        return Err("An agent is already running".into());
+        return Err("A provider is already running".into());
     }
+    let folder = root(&state)?;
+    let dir = storage(&app)?;
     let cancel = Arc::new(AtomicBool::new(false));
-    *active = Some((run_id.clone(), cancel.clone()));
+    let (tx, rx) = mpsc::sync_channel(16);
+    *active = Some(provider::RunControl {
+        id: run_id.clone(),
+        cancel: cancel.clone(),
+        sender: tx,
+        terminal: false,
+    });
     drop(active);
     let stored = state.run.clone();
+    let id = run_id.clone();
     std::thread::spawn(move || {
-        provider::run(app, &folder, prompt, run_id, cancel);
-        if let Ok(mut a) = stored.lock() {
-            *a = None;
+        provider::run(
+            app.clone(),
+            &folder,
+            &dir,
+            provider::RunOptions {
+                id: run_id,
+                session_id,
+                prompt,
+                model,
+                writable,
+            },
+            cancel,
+            rx,
+        );
+        if let Ok(mut active) = stored.lock() {
+            *active = None;
         }
+        provider::end(&app, &id);
     });
     Ok(())
 }
 #[tauri::command]
+fn approve_agent(
+    state: State<MateState>,
+    run_id: String,
+    token: String,
+    decision: String,
+) -> Result<(), String> {
+    if token.len() > 60 || !matches!(decision.as_str(), "accept" | "decline" | "cancel") {
+        return Err("Invalid approval response".into());
+    }
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    let run = active
+        .as_ref()
+        .filter(|r| r.id == run_id && !r.terminal)
+        .ok_or("Approval session is no longer active")?;
+    run.sender
+        .try_send(provider::Control::Approval { token, decision })
+        .map_err(|_| "Approval queue unavailable".into())
+}
+#[tauri::command]
 fn cancel_agent(state: State<MateState>) -> Result<(), String> {
-    if let Some((_, cancel)) = state.run.lock().map_err(|e| e.to_string())?.as_ref() {
-        cancel.store(true, Ordering::Release);
+    if let Some(run) = state.run.lock().map_err(|e| e.to_string())?.as_ref() {
+        run.cancel.store(true, Ordering::Release)
     }
     Ok(())
 }
+
+#[tauri::command]
+fn start_terminal(app: AppHandle, state: State<MateState>, run_id: String) -> Result<(), String> {
+    if !sessions::valid_id(&run_id) {
+        return Err("Invalid terminal ID".into());
+    }
+    let mut active = state.run.lock().map_err(|e| e.to_string())?;
+    if active.is_some() {
+        return Err("Stop active provider first".into());
+    }
+    let folder = root(&state)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::sync_channel(32);
+    *active = Some(provider::RunControl {
+        id: run_id.clone(),
+        cancel: cancel.clone(),
+        sender: tx,
+        terminal: true,
+    });
+    drop(active);
+    let stored = state.run.clone();
+    std::thread::spawn(move || {
+        terminal::run(&app, &folder, &run_id, &cancel, rx);
+        if let Ok(mut active) = stored.lock() {
+            *active = None;
+        }
+        terminal::end(&app, &run_id);
+    });
+    Ok(())
+}
+#[tauri::command]
+fn terminal_input(state: State<MateState>, run_id: String, data: String) -> Result<(), String> {
+    if data.len() > 65536 {
+        return Err("Terminal input too large".into());
+    }
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    let run = active
+        .as_ref()
+        .filter(|r| r.id == run_id && r.terminal)
+        .ok_or("Terminal no longer active")?;
+    run.sender
+        .try_send(provider::Control::TerminalInput {
+            data: data.into_bytes(),
+        })
+        .map_err(|_| "Terminal queue full or closed".into())
+}
+#[tauri::command]
+fn terminal_resize(
+    state: State<MateState>,
+    run_id: String,
+    rows: u16,
+    cols: u16,
+) -> Result<(), String> {
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    let run = active
+        .as_ref()
+        .filter(|r| r.id == run_id && r.terminal)
+        .ok_or("Terminal no longer active")?;
+    run.sender
+        .try_send(provider::Control::TerminalResize { rows, cols })
+        .map_err(|_| "Terminal queue full or closed".into())
+}
+
+#[tauri::command]
+fn terminal_stop(state: State<MateState>, run_id: String) -> Result<(), String> {
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    if let Some(run) = active.as_ref().filter(|r| r.id == run_id && r.terminal) {
+        run.cancel.store(true, Ordering::Release);
+    }
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -131,13 +302,36 @@ pub fn run() {
             save_file,
             delete_file,
             get_providers,
+            list_sessions,
+            discover_models,
             start_agent,
+            approve_agent,
+            start_terminal,
+            terminal_input,
+            terminal_resize,
+            terminal_stop,
             cancel_agent
         ])
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<MateState>();
-                let _ = cancel_agent(state);
+                let stored = state.run.clone();
+                let is_active = stored.lock().map(|r| r.is_some()).unwrap_or(false);
+                if is_active {
+                    api.prevent_close();
+                    let _ = cancel_agent(state);
+                    let window = window.clone();
+                    std::thread::spawn(move || {
+                        for _ in 0..80 {
+                            if stored.lock().map(|r| r.is_none()).unwrap_or(true) {
+                                let _ = window.close();
+                                return;
+                            }
+                            std::thread::sleep(Duration::from_millis(100));
+                        }
+                        let _ = window.destroy();
+                    });
+                }
             }
         })
         .run(tauri::generate_context!())

@@ -851,3 +851,122 @@ textarea:focus-visible {
     display: none;
   }
 }
+.session-list {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.agent-mode {
+  display: flex;
+  gap: 7px;
+  padding: 7px 18px;
+  background: #151d20;
+  border-bottom: 1px solid var(--border);
+}
+.agent-mode button {
+  border: 1px solid transparent;
+  background: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11px;
+}
+.agent-mode .mode-selected {
+  background: #23372f;
+  border-color: #466c55;
+  color: var(--accent);
+}
+.provider-chip {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.provider-chip select {
+  background: #192326;
+  color: #cbd9d2;
+  border: 1px solid #43564e;
+  border-radius: 5px;
+  font-size: 10px;
+  padding: 4px 5px;
+  max-width: 120px;
+}
+.composer-actions {
+  flex-wrap: wrap;
+}
+.approval-card {
+  margin: 15px 0;
+  border: 1px solid #d7b77c;
+  background: #352d20;
+  border-radius: 8px;
+  padding: 12px;
+  color: #f1e2b6;
+}
+.approval-title {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.approval-card p {
+  font-size: 11px;
+  color: #d9be88;
+  word-break: break-word;
+}
+.approval-card pre {
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+  color: #f2e1bd;
+}
+.approval-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.claude-terminal {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 8px;
+}
+.terminal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.terminal-toolbar > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.terminal-toolbar b {
+  font-size: 12px;
+}
+.terminal-toolbar small,
+.terminal-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+.terminal-note {
+  line-height: 1.5;
+  margin: 0 0 5px;
+}
+.terminal-host {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #151d20;
+  padding: 6px;
+}
+.terminal-host .xterm {
+  height: 100%;
+}

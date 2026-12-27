@@ -217,6 +217,30 @@ fn err(e: impl std::fmt::Display) -> String {
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "Synthetic performance baseline; run explicitly on target hardware"]
+    fn workspace_baseline() {
+        use std::time::Instant;
+        let dir = tempfile::tempdir().unwrap();
+        let root = canonical_root(dir.path()).unwrap();
+        for i in 0..1000 {
+            fs::write(root.join(format!("file{i:04}.txt")), "fixture").unwrap();
+        }
+        fs::write(root.join("large.txt"), "x".repeat(2 * 1024 * 1024)).unwrap();
+        let mut listing = Vec::new();
+        let mut reads = Vec::new();
+        for _ in 0..30 {
+            let t = Instant::now();
+            assert_eq!(list(&root, "").unwrap().len(), 1001);
+            listing.push(t.elapsed().as_secs_f64() * 1000.0);
+            let t = Instant::now();
+            assert_eq!(read(&root, "large.txt").unwrap().len(), 2 * 1024 * 1024);
+            reads.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        listing.sort_by(f64::total_cmp);
+        reads.sort_by(f64::total_cmp);
+        println!("MATE_BENCH list_1001_ms median={:.2} p95={:.2}; read_2MiB_ms median={:.2} p95={:.2}; n=30 cache-warm core only",(listing[14]+listing[15])/2.0,listing[28],(reads[14]+reads[15])/2.0,reads[28]);
+    }
+    #[test]
     fn file_lifecycle_and_conflict() {
         let temp = tempfile::tempdir().unwrap();
         let root = canonical_root(temp.path()).unwrap();

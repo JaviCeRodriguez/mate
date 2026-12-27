@@ -2,11 +2,68 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 export type Entry = { name: string; path: string; directory: boolean };
 export type Provider = { id: string; installed: boolean; runnable: boolean };
-export type AgentEvent = {
+export type Approval = {
+  token: string;
+  method: string;
+  details: string;
+  allow: boolean;
+};
+export type SessionInfo = { id: string; title: string; created: number };
+export type Model = { id: string; name: string; default: boolean };
+export type Message = {
+  kind: "user" | "message" | "status" | "error";
+  text: string;
+  itemId?: string;
+};
+export type TerminalEvent = {
   run_id: string;
-  kind: "message" | "status" | "error" | "end";
+  kind: "ready" | "data" | "status" | "error" | "end";
+  data: number[];
   text: string;
 };
+export type AgentEvent = {
+  run_id: string;
+  kind:
+    | "message"
+    | "delta"
+    | "status"
+    | "error"
+    | "end"
+    | "session"
+    | "history"
+    | "approval"
+    | "approval_closed";
+  text: string;
+  item_id?: string;
+  session_id?: string;
+  history?: Message[];
+  approval?: Approval;
+};
+export function mergeAgentMessage(
+  messages: Message[],
+  ev: AgentEvent,
+): Message[] {
+  if ((ev.kind === "delta" || ev.kind === "message") && ev.item_id) {
+    const prior = messages.findIndex((m) => m.itemId === ev.item_id);
+    const text =
+      ev.kind === "delta" && prior >= 0
+        ? messages[prior].text + ev.text
+        : ev.text;
+    const message: Message = {
+      kind: "message",
+      text: text.slice(0, 65536),
+      itemId: ev.item_id,
+    };
+    return (
+      prior >= 0
+        ? messages.map((m, i) => (i === prior ? message : m))
+        : [...messages, message]
+    ).slice(-120);
+  }
+  if (ev.kind === "status" || ev.kind === "error" || ev.kind === "message")
+    return [...messages, { kind: ev.kind, text: ev.text }].slice(-120);
+  return messages;
+}
 export const native = isTauri();
 export function validatePath(path: string): boolean {
   return (
@@ -102,10 +159,48 @@ export const api = {
           { id: "codex", installed: false, runnable: false },
           { id: "claude", installed: false, runnable: false },
         ],
-  start: async (prompt: string, runId: string) => {
+  sessions: async () => (native ? invoke<SessionInfo[]>("list_sessions") : []),
+  models: async () => (native ? invoke<Model[]>("discover_models") : []),
+  start: async (
+    prompt: string,
+    runId: string,
+    sessionId: string | null,
+    model: string | null,
+    writable: boolean,
+  ) => {
     if (!native) throw Error("Agent requires desktop and official Codex login");
-    return invoke<void>("start_agent", { prompt, runId });
+    return invoke<void>("start_agent", {
+      prompt,
+      runId,
+      sessionId,
+      model,
+      writable,
+    });
   },
+  approve: async (
+    runId: string,
+    token: string,
+    decision: "accept" | "decline" | "cancel",
+  ) => {
+    if (native) await invoke("approve_agent", { runId, token, decision });
+  },
+  terminalStart: async (runId: string) => {
+    if (!native) throw Error("Native desktop required");
+    return invoke<void>("start_terminal", { runId });
+  },
+  terminalInput: async (runId: string, data: string) => {
+    if (native) return invoke<void>("terminal_input", { runId, data });
+  },
+  terminalResize: async (runId: string, rows: number, cols: number) => {
+    if (native) return invoke<void>("terminal_resize", { runId, rows, cols });
+  },
+  terminalStop: async (runId: string) => {
+    if (native) return invoke<void>("terminal_stop", { runId });
+  },
+  onTerminal: async (fn: (ev: TerminalEvent) => void) =>
+    native
+      ? listen<TerminalEvent>("mate-terminal", (e) => fn(e.payload))
+      : () => {},
   cancel: async () => {
     if (native) await invoke("cancel_agent");
   },

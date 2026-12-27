@@ -2,32 +2,38 @@
 
 **An independent, local-first coding workspace made in Argentina.**
 
-Mate is a fast, open-source desktop IDE for developers who want agent sessions and manual editing in the same window. It is inspired by agent workspaces such as Orca and T3 Code, but is independently implemented, designed and branded.
+A fast, open-source desktop IDE with agent sessions and manual file editing in one window. Inspired by Orca and T3 Code, independently implemented and branded.
 
-> Early foundation (0.1.0-alpha). Not a production IDE yet. See the [roadmap](ROADMAP.md), [architecture](docs/ARCHITECTURE.md), and [security model](SECURITY.md).
+> **0.2 alpha** – Windows release compilation verified. M1 agent engine needs authenticated integration tests. macOS ARM/Intel and Linux passed M0 CI; new M1 CI must pass before cross-platform verification. See [roadmap](ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [verification](docs/VERIFICATION.md).
 
-## What works / what is next
+![Mate UI preview using a sample workspace](screenshots/mate-workspace.png)
 
-- Native desktop shell built on Tauri 2, Rust, React, TypeScript and Vite.
-- Open a workspace, browse folders, edit, create, save and delete text files through scoped native commands.
-- Agent panel with installed CLI detection and a local read-only Codex run adapter.
-- Claude Code and Codex official CLI login are owned by the user; Mate never extracts credentials. Interactive Claude Code launch is planned pending integration review. No claims of completed authentication or inference validation.
-- Windows, macOS and Linux are first-class **targets**, tested by a CI matrix. See current CI results before treating a target as verified.
+## Features in this foundation
+
+- Tauri 2, Rust, React/TypeScript, Vite, lazy CodeMirror and xterm. Native system webview, no required cloud server or telemetry in Mate.
+- Native folder selection and scoped text file browse/create/edit/save/delete. Explicit deletion confirmation; no recursive deletion.
+- Codex: official installed CLI app-server via stdio JSON-RPC, resumable threads per workspace, streamed agent messages, explicit model discovery, per-request approval and interrupt; defaults read-only with explicit workspace-write choice. No direct inference API calls or credential handling by Mate.
+- Claude Code: official, unmodified installed CLI via interactive native PTY (experimental). CLI handles sign-in, commands and approval prompts; Mate does not persist terminal content or offer custom account login.
+- Local workspace thread registry stores IDs, titles and paths, not conversation transcripts. Recent history hydrates from the CLI when sending the next turn. Provider may transmit prompts/context externally and persist its own session.
+- Mock/replay and passive isolated handshake tested; actual account entitlement, live inference, full native GUI lifecycle and all platforms need further verification.
 
 ## Develop
 
-Install Node.js 22+ and Rust stable. Follow [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for each OS (WebView2 + MSVC on Windows; Xcode Command Line Tools on macOS; WebKitGTK and native libraries on Linux).
+Install Node.js 22+ and Rust stable. Follow [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (WebView2 + MSVC on Windows; Xcode Command Line Tools on macOS; WebKitGTK and native libraries on Linux).
 
 ```sh
 npm ci
-npm run dev         # UI-only sample workspace, no host filesystem
-npm run tauri dev   # native application, real workspace
+npm run dev         # sample workspace UI; no real files/agents
+npm run tauri dev   # native app
+npm run format:check
 npm test
 npm run build
+npm run test:e2e    # Chrome locally, installed Chromium in CI
 cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml provider::tests::passive_cli_handshake -- --ignored
 ```
 
-To install a provider CLI, follow its official installation instructions. Run its own sign-in in your terminal (e.g. `codex login` or official `claude auth login`). Mate does not redistribute proprietary binaries or implement third-party Claude OAuth. Commercial terms and usage limits remain the user's responsibility. Subscription eligibility and billing are provider-dependent. See [provider policy](docs/PROVIDERS.md).
+Use official vendor installation and login (e.g. `codex login` / `claude auth login`). Mate does not redistribute proprietary binaries, accept their terms on your behalf or collect Claude OAuth tokens. Usage is directly billed/limited under your provider agreement. Before using Claude Code, review the provider's applicable terms and product-integration conditions in [provider policy](docs/PROVIDERS.md). Clicking Send or Launch CLI explicitly starts the provider; no paid inference is triggered by startup or tests. Keyboard: Ctrl/⌘+Enter sends, Ctrl/⌘+S saves editor file.
 
 ## Argentina 🇦🇷
 
@@ -35,10 +41,4 @@ Mate nace en Argentina: un espacio liviano para programar con tus agentes y edit
 
 ## License
 
-[MIT](LICENSE). See [contribution guide](CONTRIBUTING.md). No affiliation with OpenAI, Anthropic, Orca, or T3 Code.
-
-## Preview
-
-![Mate UI preview using a sample workspace](screenshots/mate-workspace.png)
-
-Browser fixture E2E: npm run test:e2e (after build; local Chrome or CI Chromium). Refer to docs/VERIFICATION.md for evidence and gaps.
+[MIT](LICENSE). [Contribution guide](CONTRIBUTING.md) and [Security](SECURITY.md). No affiliation with OpenAI, Anthropic, Orca, or T3 Code.

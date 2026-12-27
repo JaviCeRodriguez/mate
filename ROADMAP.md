@@ -1,29 +1,39 @@
 # Roadmap
 
-Milestones represent acceptance gates, not promises or dates.
+Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2026-12-27.
 
-## M0 – Desktop foundation (0.1 alpha)
-- [x] Original Mate shell: threads / agent / explorer / editor.
-- [x] Native scoped workspace text CRUD and safe deletion confirmation.
-- [x] Document technical choices, threat model, contributor rules, provider boundaries.
-- [x] Cross-platform build/test workflow.
-- [ ] Validate native GUI on Windows, macOS arm64/x86_64 and Linux; publish signed installers only after passing.
-- [ ] Establish repeatable baseline measurements from PERFORMANCE.md.
+## M0 – Desktop foundation
+- [x] Original three-pane Mate shell and lazy CodeMirror editor.
+- [x] Native scoped workspace text CRUD and explicit deletion confirmation.
+- [x] MIT, threat model, contribution rules, technical ADRs, provider boundary.
+- [x] Windows native release compilation and process launch smoke; macOS ARM/Intel and Linux M0 CI passed (see verification). Windows M0 CI format failed on CRLF; fix included in M1, pending new matrix.
+- [x] Build output size evidence; repeatable synthetic performance benchmark.
+- [ ] Real startup-to-first-paint and end-to-end p95 input / IPC profiling; compare OS total RSS against targets; validate all native GUIs and package signed installers.
 
-## M1 – Agent session engine (0.2)
-- [ ] Codex app-server JSON-RPC stdio: initialize, thread/start/resume, turn start/interrupt, deltas, user approvals, model list, child cleanup.
-- [ ] Claude Code official unmodified binary interactive PTY; review commercial terms first, all native auth methods remain available; no token interception or custom OAuth.
-- [ ] Version/capability negotiation, explicit provider sign-in status, real integration smoke on consenting test accounts.
-- [ ] Persist local threads, reload sessions, explicit permission scopes, logs with secret redaction.
+## M1 – Agent session engine (0.2 alpha, in progress)
+- [x] Real official Codex app-server JSON-RPC stdio protocol: initialize, thread/start/resume, turn/start, turn/interrupt, deltas + completed items.
+- [x] Workspace-bound provider thread metadata on disk, restore recent history from official CLI on resume; no Mate prompt log.
+- [x] Native one-time command/file approvals with exact request ID, explicit approve once / decline / cancel, expiry, deny unsupported permission categories and incomplete details. Read-only default, optional explicit workspace-write. No bypass or persistent grant.
+- [x] CLI model/list on explicit demand; detection is passive; version/catalog are not subscription entitlement checks.
+- [x] Supervised process group, bounded JSON frames/output, graceful interrupt timeout, no silent retry. Synthetic full wire replay and isolated installed CLI handshake.
+- [x] Unmodified installed Claude Code interactive local PTY + lazy xterm panel; official login and native permissions preserved; no embedded OAuth/API inference.
+- [ ] Validate real Codex and Claude authenticated flows on consenting test accounts; no live turns run by this project setup. Claude absent on tested machine.
+- [ ] Native app-server approvals across actual provider versions and full thread paging, read-only resume history hydration before turn, multiple concurrent workspace sessions, OS force-kill cleanup and process/version compatibility testing.
 
-## M2 – Full IDE (0.3)
-- [ ] Tabs, rename/move/directories, search, file watchers and external-change conflicts.
-- [ ] Git diffs and staging, isolated worktrees, selectable command terminal, language server support.
-- [ ] Accessible shortcuts and keyboard-only workflows; update & undo flows.
-- [ ] Installer packaging & app signing, per-OS UX.
+## M2 – Full IDE
+- [ ] Tabs, rename/move/directories, search, file watchers, external-change conflicts and atomic save.
+- [ ] Git diffs/staging, isolated worktrees, selectable terminal, language servers.
+- [ ] Keyboard-only workflows, expansion limits/virtualized explorer, configurable locale and UI.
+- [ ] Signed installers and safe update/undo workflows.
 
-## M3 – Own models (0.4)
-- [ ] Internal provider interface with locally installed compatible CLIs / ACP and Ollama CLI. No mandatory REST inference or API key.
-- [ ] Streaming, context selection, tool approval, capability and model discovery; no credentials in logs.
-- [ ] No in-app OAuth planned. Only review official OS/native CLI auth updates if needed.
-- [ ] Offline default, no telemetry; optional opt-in diagnostics.
+## M3 – Own models, CLI first
+- [ ] Internal provider interface and ACP; locally installed compatible agents and Ollama CLI; no mandatory REST inference or API keys.
+- [ ] Model capabilities, context selection, streamed events, explicit tool approval and safe cancellation. No hidden cloud fallback.
+- [ ] Native auth only; no third-party OAuth/credential intermediation.
+
+## M4 – Proactive local bots (future, not implemented)
+- [ ] Explicit opt-in per bot, user-defined schedule/event triggers, budgets and concurrency limits.
+- [ ] Default read-only suggestions, isolated Git worktree per worker, allowlisted projects/connectors; external content is untrusted input.
+- [ ] Human approval for side effects, transparent activity log with scope/results/errors, pause and kill switches; no unsolicited external action.
+- [ ] Local execution and official CLI or ACP adapters only; no shared remote credentials, direct inference API or implicit privilege escalation.
+- [ ] Review and validate against [Orca bots](https://orca.dev/docs/bots), [automations](https://orca.dev/docs/cli/automations) and [security](https://orca.dev/docs/bots/security). Do not inherit unsafe defaults.

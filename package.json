@@ -1,6 +1,6 @@
 {
   "name": "mate-ide",
-  "version": "0.1.0-alpha",
+  "version": "0.2.0-alpha",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,6 +23,8 @@
     "@codemirror/theme-one-dark": "^6.1.0",
     "@codemirror/view": "^6.36.0",
     "@tauri-apps/api": "^2.0.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

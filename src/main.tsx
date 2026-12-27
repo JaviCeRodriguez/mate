@@ -37,13 +37,20 @@ import {
   type Entry,
   type Provider,
   type AgentEvent,
+  type Approval,
+  type SessionInfo,
+  type Model,
+  type Message,
+  mergeAgentMessage,
 } from "./api";
 const Editor = lazy(() =>
   import("./editor").then((module) => ({ default: module.Editor })),
 );
+const ClaudeTerminal = lazy(() =>
+  import("./claude-terminal").then((m) => ({ default: m.ClaudeTerminal })),
+);
 import "./styles.css";
 type Buffer = { path: string; original: string; text: string };
-type Message = { kind: "user" | "message" | "status" | "error"; text: string };
 const providerNames: Record<string, string> = {
   codex: "Codex",
   claude: "Claude Code",
@@ -57,6 +64,18 @@ function App() {
   const [buffer, setBuffer] = useState<Buffer | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [terminalVisible, setTerminalVisible] = useState(false);
+  const [terminalActive, setTerminalActive] = useState(false);
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [selectedSession, setSelectedSession] = useState<string | null>(null);
+  const [models, setModels] = useState<Model[]>([]);
+  const [model, setModel] = useState<string | null>(null);
+  const [discovering, setDiscovering] = useState(false);
+  const [writable, setWritable] = useState(false);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const currentPrompt = useRef("");
+  const eventQueue = useRef<AgentEvent[]>([]);
+  const frame = useRef<number | null>(null);
   const [prompt, setPrompt] = useState("");
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState("Ready");
@@ -97,6 +116,57 @@ function App() {
       catchError(e);
     }
   };
+  const refreshSessions = async () => {
+    try {
+      setSessions(await api.sessions());
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const listModels = async () => {
+    if (discovering || running || terminalActive || !workspace || !native)
+      return;
+    if (
+      !confirm(
+        "Ask the installed Codex CLI for its model catalog? This may use your provider connection, but does not start inference.",
+      )
+    )
+      return;
+    setDiscovering(true);
+    try {
+      const found = await api.models();
+      setModels(found);
+      status(found.length ? "Model catalog loaded" : "No models returned");
+    } catch (e) {
+      catchError(e);
+    } finally {
+      setDiscovering(false);
+    }
+  };
+  const selectSession = (id: string | null) => {
+    if (running || discovering || terminalActive) return;
+    setTerminalVisible(false);
+    setSelectedSession(id);
+    setMessages([]);
+    setApprovals([]);
+    setPrompt("");
+    status(
+      id
+        ? "Saved thread selected; history loads on next turn"
+        : "New thread ready",
+    );
+  };
+  const decide = async (
+    token: string,
+    decision: "accept" | "decline" | "cancel",
+  ) => {
+    try {
+      await api.approve(runId.current, token, decision);
+      setApprovals((a) => a.filter((x) => x.token !== token));
+    } catch (e) {
+      catchError(e);
+    }
+  };
   useEffect(() => {
     if (!native) void refresh();
     void detect();
@@ -107,14 +177,59 @@ function App() {
     api
       .onAgent((ev: AgentEvent) => {
         if (ev.run_id !== runId.current) return;
-        if (ev.kind === "end") {
-          setRunning(false);
+        // Coalesce bursty JSON-RPC output; flush before control events.
+        if (
+          ev.kind === "delta" ||
+          ev.kind === "message" ||
+          ev.kind === "status" ||
+          ev.kind === "error"
+        ) {
+          if (ev.kind === "message" && ev.item_id) {
+            eventQueue.current = eventQueue.current.filter(
+              (x) => x.item_id !== ev.item_id,
+            );
+            if (eventQueue.current.length >= 256) eventQueue.current.shift();
+            eventQueue.current.push(ev);
+          } else if (eventQueue.current.length < 256)
+            eventQueue.current.push(ev);
+          if (frame.current === null)
+            frame.current = requestAnimationFrame(() => {
+              frame.current = null;
+              const batch = eventQueue.current.splice(0);
+              setMessages((m) => batch.reduce(mergeAgentMessage, m));
+            });
           return;
         }
-        setMessages((m) => [
-          ...m,
-          { kind: ev.kind as Message["kind"], text: ev.text },
-        ]);
+        const batch = eventQueue.current.splice(0);
+        if (batch.length)
+          setMessages((m) => batch.reduce(mergeAgentMessage, m));
+        if (ev.kind === "session") {
+          setSelectedSession(ev.session_id ?? null);
+          void refreshSessions();
+          return;
+        }
+        if (ev.kind === "history") {
+          setMessages([
+            ...(ev.history ?? []),
+            { kind: "user", text: currentPrompt.current },
+          ]);
+          return;
+        }
+        if (ev.kind === "approval" && ev.approval) {
+          const a = ev.approval;
+          setApprovals((old) => [...old, a]);
+          return;
+        }
+        if (ev.kind === "approval_closed") {
+          setApprovals((a) => a.filter((x) => x.token !== ev.text));
+          return;
+        }
+        if (ev.kind === "end") {
+          setRunning(false);
+          setApprovals([]);
+          runId.current = "";
+          return;
+        }
       })
       .then((f) => {
         if (ended) f();
@@ -124,6 +239,8 @@ function App() {
     return () => {
       ended = true;
       dispose?.();
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      frame.current = null;
     };
   }, []);
   useEffect(() => {
@@ -141,12 +258,21 @@ function App() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
   const openWorkspace = async () => {
-    if (running) return status("Cancel agent first", true);
+    if (running || discovering || terminalActive)
+      return status("Cancel agent first", true);
     if (dirty && !confirm("Discard unsaved edits?")) return;
     try {
       const w = await api.open();
       if (w) {
         setWorkspace(w.name);
+        setSelectedSession(null);
+        setSessions([]);
+        setApprovals([]);
+        setModels([]);
+        setModel(null);
+        setWritable(false);
+        setTerminalVisible(false);
+        void refreshSessions();
         setNodes({});
         setExpanded(new Set());
         setBuffer(null);
@@ -227,22 +353,36 @@ function App() {
     }
   };
   const start = async () => {
-    if (running || !prompt.trim() || !workspace) return;
+    if (
+      running ||
+      discovering ||
+      terminalActive ||
+      !prompt.trim() ||
+      !workspace
+    )
+      return;
     if (!native) return status("Browser preview cannot invoke providers", true);
     if (
       !confirm(
-        "Send this prompt to the installed Codex CLI? Your provider applies your account usage limits and billing. Prompt and selected context may leave your machine. The workspace is read-only for this run.",
+        "Send this prompt to the installed Codex CLI? Your provider applies account usage limits and billing. Prompt and workspace context may leave your machine. " +
+          (writable
+            ? "Workspace-write is enabled; changes inside selected root may be made."
+            : "Read-only sandbox is requested; approvals are explicitly requested from you.") +
+          " Native approvals are per request.",
       )
     )
       return;
     const id = crypto.randomUUID();
     runId.current = id;
     const value = prompt.trim();
+    currentPrompt.current = value;
+    setApprovals([]);
+    eventQueue.current = [];
     setMessages((m) => [...m, { kind: "user", text: value }]);
     setPrompt("");
     setRunning(true);
     try {
-      await api.start(value, id);
+      await api.start(value, id, selectedSession, model, writable);
     } catch (e) {
       setRunning(false);
       catchError(e);
@@ -355,28 +495,49 @@ function App() {
             </button>
             <div className="sidebar-separator" />
             <div className="pane-heading">
-              <span>SESSION</span>
+              <span>SESSIONS</span>
               <button
                 className="icon-button"
-                title="Clear chat"
-                disabled={running}
-                onClick={() => {
-                  if (messages.length && !confirm("Clear this local session?"))
-                    return;
-                  setMessages([]);
-                }}
+                title="New Codex thread"
+                disabled={running || discovering || terminalActive}
+                onClick={() => selectSession(null)}
               >
                 <Plus size={15} />
               </button>
             </div>
-            <button className="thread active">
-              <MessageSquare size={16} />
-              <span>
-                <strong>Current session</strong>
-                <small>Local · read-only agent</small>
-              </span>
-              <i className="thread-dot" />
-            </button>
+            <div className="session-list">
+              <button
+                className={"thread " + (!selectedSession ? "active" : "")}
+                disabled={running || discovering || terminalActive}
+                onClick={() => selectSession(null)}
+              >
+                <MessageSquare size={16} />
+                <span>
+                  <strong>New thread</strong>
+                  <small>Local · Codex</small>
+                </span>
+                {!selectedSession && <i className="thread-dot" />}
+              </button>
+              {sessions.map((s) => (
+                <button
+                  key={s.id}
+                  className={
+                    "thread " + (selectedSession === s.id ? "active" : "")
+                  }
+                  disabled={running || discovering || terminalActive}
+                  onClick={() => selectSession(s.id)}
+                >
+                  <MessageSquare size={15} />
+                  <span>
+                    <strong>{s.title}</strong>
+                    <small>
+                      {new Date(s.created * 1000).toLocaleDateString()}
+                    </small>
+                  </span>
+                  {selectedSession === s.id && <i className="thread-dot" />}
+                </button>
+              ))}
+            </div>
             <div className="sidebar-bottom">
               <div className="argentina">
                 <span className="flag" /> Made in Argentina <b>🧉</b>
@@ -402,123 +563,246 @@ function App() {
               <PanelLeft size={17} />
             </button>
             <div>
-              <h2>Agent session</h2>
-              <small>One workspace, your own tools</small>
+              <h2>{terminalVisible ? "Claude Code" : "Agent session"}</h2>
+              <small>
+                {selectedSession
+                  ? "Resumable local thread"
+                  : "One workspace, your own tools"}
+              </small>
             </div>
             <span className="subtle-badge">
-              <i /> {running ? "Running" : "Idle"}
+              <i /> {running || terminalActive ? "Running" : "Idle"}
             </span>
           </div>
-          <div className="agent-content" ref={scrollRef}>
-            {messages.length === 0 ? (
-              <div className="welcome">
-                <div className="welcome-mark">
-                  <Command size={32} />
-                </div>
-                <p className="overline">YOUR CODING COMPANION</p>
-                <h1>
-                  Let's build
-                  <br />
-                  something<span>.</span>
-                </h1>
-                <p>
-                  Ask Codex to explore your project, or take control yourself in
-                  the editor. Mate has no cloud backend. Prompts and workspace
-                  context can be sent to your chosen provider.
-                </p>
-                <div className="suggestions">
-                  <button
-                    onClick={() =>
-                      setPrompt(
-                        "Explain the structure of this project without changing files.",
-                      )
-                    }
-                  >
-                    <Code2 size={18} />
-                    <span>
-                      <strong>Explore this codebase</strong>
-                      <small>Get familiar with a project</small>
-                    </span>
-                    <ChevronRight size={16} />
-                  </button>
-                  <button
-                    onClick={() =>
-                      setPrompt(
-                        "Review this project for maintainability and suggest improvements without changing files.",
-                      )
-                    }
-                  >
-                    <Terminal size={18} />
-                    <span>
-                      <strong>Review the code</strong>
-                      <small>Find improvements</small>
-                    </span>
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="messages">
-                {messages.map((m, i) => (
-                  <div className={"message " + m.kind} key={i}>
-                    <span className="message-label">
-                      {m.kind === "user"
-                        ? "You"
-                        : m.kind === "message"
-                          ? "Codex"
-                          : m.kind === "error"
-                            ? "Error"
-                            : "Status"}
-                    </span>
-                    <p>{m.text}</p>
+          <div className="agent-mode">
+            <button
+              className={!terminalVisible ? "mode-selected" : ""}
+              disabled={terminalActive}
+              onClick={() => setTerminalVisible(false)}
+            >
+              Codex chat
+            </button>
+            <button
+              className={terminalVisible ? "mode-selected" : ""}
+              disabled={
+                running ||
+                discovering ||
+                !native ||
+                !workspace ||
+                !providers.find((p) => p.id === "claude")?.installed
+              }
+              onClick={() => setTerminalVisible(true)}
+            >
+              Claude terminal
+            </button>
+          </div>
+          {terminalVisible ? (
+            <Suspense
+              fallback={
+                <div className="editor-empty">Loading local terminal…</div>
+              }
+            >
+              <ClaudeTerminal onActive={setTerminalActive} />
+            </Suspense>
+          ) : (
+            <>
+              <div className="agent-content" ref={scrollRef}>
+                {messages.length === 0 ? (
+                  <div className="welcome">
+                    <div className="welcome-mark">
+                      <Command size={32} />
+                    </div>
+                    <p className="overline">YOUR CODING COMPANION</p>
+                    <h1>
+                      Let's build
+                      <br />
+                      something<span>.</span>
+                    </h1>
+                    <p>
+                      Ask Codex to explore your project, or take control
+                      yourself in the editor. Mate has no cloud backend. Prompts
+                      and workspace context can be sent to your chosen provider.
+                    </p>
+                    <div className="suggestions">
+                      <button
+                        onClick={() =>
+                          setPrompt(
+                            "Explain the structure of this project without changing files.",
+                          )
+                        }
+                      >
+                        <Code2 size={18} />
+                        <span>
+                          <strong>Explore this codebase</strong>
+                          <small>Get familiar with a project</small>
+                        </span>
+                        <ChevronRight size={16} />
+                      </button>
+                      <button
+                        onClick={() =>
+                          setPrompt(
+                            "Review this project for maintainability and suggest improvements without changing files.",
+                          )
+                        }
+                      >
+                        <Terminal size={18} />
+                        <span>
+                          <strong>Review the code</strong>
+                          <small>Find improvements</small>
+                        </span>
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
                   </div>
+                ) : (
+                  <div className="messages">
+                    {messages.map((m, i) => (
+                      <div className={"message " + m.kind} key={m.itemId ?? i}>
+                        <span className="message-label">
+                          {m.kind === "user"
+                            ? "You"
+                            : m.kind === "message"
+                              ? "Codex"
+                              : m.kind === "error"
+                                ? "Error"
+                                : "Status"}
+                        </span>
+                        <p>{m.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {approvals.map((a) => (
+                  <section
+                    className="approval-card"
+                    key={a.token}
+                    aria-label="Agent approval"
+                  >
+                    <div className="approval-title">
+                      <Info size={16} /> Provider approval required
+                    </div>
+                    <p>{a.method}</p>
+                    <pre>{a.details}</pre>
+                    <div className="approval-actions">
+                      <button
+                        className="secondary"
+                        onClick={() => decide(a.token, "decline")}
+                      >
+                        Decline
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => decide(a.token, "cancel")}
+                      >
+                        Cancel turn
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={!a.allow}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "Approve this specific provider action once? It may run outside the original sandbox.",
+                            )
+                          )
+                            void decide(a.token, "accept");
+                        }}
+                      >
+                        Approve once
+                      </button>
+                    </div>
+                  </section>
                 ))}
               </div>
-            )}
-          </div>
-          <div className="composer-wrap">
-            <div className="composer">
-              <textarea
-                aria-label="Agent prompt"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Ask about your workspace…"
-                maxLength={30000}
-              />
-              <div className="composer-actions">
-                <div className="provider-chip">
-                  <span className="provider-icon">C</span>
-                  <b>Codex</b>
-                  <span className="read-only">Read-only</span>
+              <div className="composer-wrap">
+                <div className="composer">
+                  <textarea
+                    aria-label="Agent prompt"
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        void start();
+                      }
+                    }}
+                    placeholder="Ask about your workspace…"
+                    maxLength={30000}
+                  />
+                  <div className="composer-actions">
+                    <div className="provider-chip">
+                      <span className="provider-icon">C</span>
+                      <b>Codex</b>
+                      <select
+                        aria-label="Agent access"
+                        value={writable ? "write" : "read"}
+                        disabled={running || discovering}
+                        onChange={(e) =>
+                          setWritable(e.target.value === "write")
+                        }
+                      >
+                        <option value="read">Read-only</option>
+                        <option value="write">Workspace write</option>
+                      </select>
+                      <select
+                        aria-label="Codex model"
+                        value={model ?? ""}
+                        disabled={running || discovering}
+                        onChange={(e) => setModel(e.target.value || null)}
+                      >
+                        <option value="">CLI default</option>
+                        {models.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        className="icon-button"
+                        title="Discover models"
+                        onClick={listModels}
+                        disabled={
+                          !native ||
+                          !workspace ||
+                          !codex?.installed ||
+                          running ||
+                          discovering
+                        }
+                      >
+                        <RefreshCw size={13} />
+                      </button>
+                    </div>
+                    {running ? (
+                      <button className="primary" onClick={cancel}>
+                        <Square size={16} /> Stop
+                      </button>
+                    ) : (
+                      <button
+                        className="primary"
+                        onClick={start}
+                        disabled={
+                          !native ||
+                          discovering ||
+                          !codex?.runnable ||
+                          !workspace ||
+                          !prompt.trim()
+                        }
+                      >
+                        <Send size={15} /> Send
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {running ? (
-                  <button className="primary" onClick={cancel}>
-                    <Square size={16} /> Stop
-                  </button>
-                ) : (
-                  <button
-                    className="primary"
-                    onClick={start}
-                    disabled={
-                      !native ||
-                      !codex?.runnable ||
-                      !workspace ||
-                      !prompt.trim()
-                    }
-                  >
-                    <Send size={15} /> Send
-                  </button>
-                )}
+                <div className="composer-note">
+                  {!native
+                    ? "Native app required to run agents."
+                    : !codex?.installed
+                      ? "Install and sign in through the official Codex CLI."
+                      : "Official Codex app-server CLI · Ctrl/⌘ + Enter to send · approvals by request."}
+                </div>
               </div>
-            </div>
-            <div className="composer-note">
-              {!native
-                ? "Native app required to run agents."
-                : !codex?.installed
-                  ? "Install and sign in through the official Codex CLI."
-                  : "Uses the official CLI. You control your account and billing."}
-            </div>
-          </div>
+            </>
+          )}
         </main>
         <section
           className={
@@ -664,7 +948,7 @@ function App() {
         </span>
         <span>
           {buffer ? (dirty ? "Unsaved" : "Saved") : "UTF-8"}{" "}
-          <span className="status-divider" /> Mate 0.1 alpha
+          <span className="status-divider" /> Mate 0.2 alpha
         </span>
       </footer>
       {createMode && (
@@ -736,13 +1020,17 @@ function App() {
               <b>{providerNames[p.id]}</b>
               <span>
                 {p.installed ? "Detected" : "Not installed"} ·{" "}
-                {p.runnable ? "Read-only exec" : "Roadmap"}
+                {p.id === "claude"
+                  ? "Official native PTY"
+                  : p.runnable
+                    ? "Local app-server"
+                    : "Install official CLI"}
               </span>
             </div>
           ))}
           <div className="provider-setting">
             <b>Own models</b>
-            <span>Ollama / OpenAI-compatible · Roadmap</span>
+            <span>Ollama CLI / ACP · Roadmap</span>
           </div>
           <button className="secondary" onClick={detect}>
             <RefreshCw size={14} /> Recheck installed CLIs

@@ -2,20 +2,27 @@
 
 ```mermaid
 flowchart LR
-  U[React / CodeMirror] -->|typed Tauri IPC| R[Rust core]
+  U[React shell / lazy CodeMirror and xterm] -->|typed Tauri IPC| R[Rust core]
   R --> F[Selected workspace]
-  R --> P[Provider process adapter]
-  P --> C[Installed official Codex CLI]
-  P -.future.-> A[Official Claude Code binary]
-  P -.future.-> O[Local model endpoint]
+  R --> L[Local scoped thread IDs]
+  R --> P[Codex process group / stdio JSON-RPC]
+  P --> C[Official installed Codex CLI]
+  R --> T[Native PTY / ephemeral bytes]
+  T --> A[Official installed Claude Code]
+  R -.future.-> O[Own CLI / ACP models and local bots]
 ```
 
-The WebView never receives broad filesystem access. Native selection sets one workspace root. Commands list only direct children, so large trees expand lazily, read/write only UTF-8 files <= 2 MiB, and protect system/hidden folders. Root state and child-process management reside in Rust. Relative paths crossing link boundaries are denied. File mutation and agent activity are separated; explicit editor saves are independent of provider sessions.
+The UI receives only scoped native IPC. The root is selected through a native dialog, not arbitrary renderer paths; files are lazy-listed and capped, UTF-8 only. Root state, thread metadata and process control stay in Rust. One active provider per window; switching workspace while active is refused.
 
-The design uses three panes: project/threads, agent and file editor. Browser preview is a fixture, not real filesystem; native uses Tauri invoke. No network server, cloud DB or telemetry. The MVP process adapter uses only the official locally installed CLI, and the agent session model remains future work. Platform abstraction uses native WebView2, WKWebView and WebKitGTK.
+Codex generates the provider thread ID; Mate stores the association with the canonical workspace in local app-data (neutral title, timestamp, ID, path; no transcript). Each explicit turn starts a supervised app-server process with stdio, performs initialize/initialized, creates or resumes the selected thread, verifies server-confirmed cwd and sandbox/approval settings, then sends turn/start with read-only or explicit workspace-write. Original CLI persists session. Recent history returned by resume is clipped; full pagination still needed. Server notifications are scoped to active thread and turn, messages streamed and replaced by completed item, approval IDs retained in backend only. Unsupported critical server requests fail closed; no retry after unknown failure. Kill group after bounded interrupt or completion. No credentials read by Mate.
+
+Claude terminal opens an unmodified installed binary from PATH in selected root, with ConPTY/PTY and xterm; byte transport is ephemeral, not parsed into chat or stored. Native CLI controls authentication and permissions. Do not infer account eligibility from detection. Parent process cancellation, terminal close and resize are handled; arbitrary detached descendants remain an alpha limitation.
+
+No network server, direct inference API, custom OAuth, credential proxy or telemetry in Mate. Frontend coalesces streaming events and bounds chat history; file editor and terminal chunks load only upon use.
 
 ## Decisions
 - [ADR-001](adr/001-desktop-stack.md) – native shell.
-- [ADR-002](adr/002-provider-boundary.md) – official CLI, auth and approval boundary.
+- [ADR-002](adr/002-provider-boundary.md) – official CLI boundaries.
 - [ADR-003](adr/003-filesystem.md) – scoped native workspace.
+- [ADR-004](adr/004-agent-session-engine.md) – process lifecycle, approvals, and local metadata.
 - [Performance budget](PERFORMANCE.md).

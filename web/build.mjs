@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoDir = resolve(here, "..");
+const appVersion = JSON.parse(
+  await readFile(join(repoDir, "package.json"), "utf8"),
+).version;
+const sessionAlpha = Number(appVersion.split(".")[1]) >= 2;
 const out = join(here, "dist");
 const base = process.env.SITE_BASE || "/mate/";
 if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base))
@@ -230,12 +234,12 @@ function home() {
     [
       "M0 · Desktop foundation",
       "Native workspace editor, early provider adapter and build workflow.",
-      "Current alpha",
+      sessionAlpha ? "Foundation" : "Current alpha",
     ],
     [
       "M1 · Agent sessions",
       "Structured CLI chat, resumable threads and native approval controls.",
-      "In development",
+      sessionAlpha ? "0.2 alpha" : "In development",
     ],
     [
       "M2 · Full IDE",
@@ -252,7 +256,9 @@ function home() {
     '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><h1>Your code.<br>Your <span>Mate.</span></h1><p>An open-source desktop IDE for writing code yourself and working with coding agents. Your tools, your workspace, on your machine.</p><div class="actions">' +
     button(url("docs/getting-started/"), "Build from source") +
     button(repo, "View on GitHub", "secondary") +
-    '</div></div><div class="hero-side"><div class="status"><i class="dot"></i> Open-source development alpha</div><p>Tauri + Rust core, native WebView, React and CodeMirror. Built to stay lean. No Mate-hosted backend.</p><div class="command"><span>$</span> npm run tauri dev</div></div></div><div class="studio"><div class="studio-bar"><span><i class="dot"></i><strong>Mate workspace</strong></span><span class="sample-label">Browser fixture · public preview</span></div><img src="' +
+    '</div></div><div class="hero-side"><div class="status"><i class="dot"></i> Open-source development alpha &middot; ' +
+    escape(appVersion.replace("-alpha", " alpha")) +
+    '</div><p>Tauri + Rust core, native WebView, React and CodeMirror. Built to stay lean. No Mate-hosted backend.</p><div class="command"><span>$</span> npm run tauri dev</div></div></div><div class="studio"><div class="studio-bar"><span><i class="dot"></i><strong>Mate workspace</strong></span><span class="sample-label">Browser fixture · public preview</span></div><img src="' +
     url("mate-workspace.png") +
     '" alt="Mate alpha browser fixture showing workspaces on the left, an agent session in the center, and file explorer plus TypeScript editor on the right." width="1440" height="900" fetchpriority="high" decoding="async"></div><div class="studio-caption"><span>Actual alpha UI with sample files. Native Mate is required for host filesystem and agent CLI access.</span><a href="' +
     url("mate-workspace.png") +
@@ -260,11 +266,15 @@ function home() {
     icon("check") +
     ' Windows native smoke</span><span class="platform">' +
     icon("check") +
-    ' macOS ARM / Intel CI</span><span class="platform">' +
+    ' macOS ARM / Intel M0 CI</span><span class="platform">' +
     icon("check") +
-    ' Linux CI</span><a href="' +
+    ' Linux M0 CI</span><a href="' +
     run +
-    '" class="platform pending">See build evidence</a></div><section class="section reveal"><h2>Work in one place. <span>Stay in control.</span></h2><p class="lead">Mate brings the agent session and the editor together without trying to take ownership of your source code or your provider account.</p><div class="feature-layout"><article class="feature-main"><h3>Agents are tools. You are the developer.</h3><p>Start from an installed official CLI. The first alpha includes a read-only Codex adapter. Structured sessions and Claude Code integration are being developed, not yet production-ready.</p><div class="code-card"><span class="comment"># Authenticate yourself, outside Mate</span><br><span>$</span> codex login<br><span class="comment"># Open Mate after installing the official CLI</span><br><span>$</span> npm run tauri dev</div><a class="inline-link" href="' +
+    '" class="platform pending">See build evidence</a></div><section class="section reveal"><h2>Work in one place. <span>Stay in control.</span></h2><p class="lead">Mate brings the agent session and the editor together without trying to take ownership of your source code or your provider account.</p><div class="feature-layout"><article class="feature-main"><h3>Agents are tools. You are the developer.</h3><p>' +
+    (sessionAlpha
+      ? "Use installed official CLI tools through structured Codex sessions, streamed messages and native approvals. Claude Code interactive terminal support is experimental; real authenticated inference is not yet validated."
+      : "Start from an installed official CLI. The first alpha includes a read-only Codex adapter. Structured sessions and Claude Code integration are being developed, not yet production-ready.") +
+    '</p><div class="code-card"><span class="comment"># Authenticate yourself, outside Mate</span><br><span>$</span> codex login<br><span class="comment"># Open Mate after installing the official CLI</span><br><span>$</span> npm run tauri dev</div><a class="inline-link" href="' +
     url("docs/providers/") +
     '">Understand provider boundaries ' +
     icon("arrow") +
@@ -274,7 +284,7 @@ function home() {
     icon("shield") +
     '<div><h3>Explicit local boundaries</h3><p>The Rust core checks paths against the selected workspace. Login stays with the provider, and Mate does not copy session tokens.</p></div></article><article class="feature-copy">' +
     icon("speed") +
-    '<div><h3>Performance, with evidence</h3><p>Native WebView and a small frontend shell. Performance goals are measured separately from provider inference; the benchmarks will be published as they are collected.</p></div></article></div></div><a class="inline-link" href="' +
+    '<div><h3>Performance, with evidence</h3><p>Native WebView and a small frontend shell. Performance goals are tracked separately from provider inference. See the published measurement methodology and recorded evidence.</p></div></article></div></div><a class="inline-link" href="' +
     url("docs/architecture/") +
     '">Explore the architecture ' +
     icon("arrow") +
@@ -283,7 +293,7 @@ function home() {
       .map(
         ([name, desc, tag], i) =>
           '<li class="' +
-          (i === 0 ? "current" : "") +
+          (i === (sessionAlpha ? 1 : 0) ? "current" : "") +
           '"><i class="step-dot" aria-hidden="true"></i><div><h3>' +
           escape(name) +
           "</h3><p>" +
@@ -561,7 +571,7 @@ Necesitás Node.js 22 o superior, Rust estable y los requisitos nativos de tu si
 
 ## Agentes
 
-La autenticación corresponde a la CLI oficial que instales. Mate no te pide tokens privados ni incluye binarios propietarios. Codex tiene un adaptador inicial de solo lectura; las sesiones estructuradas y la integración de Claude Code siguen en desarrollo.
+La autenticación corresponde a la CLI oficial que instales. Mate no te pide tokens privados ni incluye binarios propietarios. ${sessionAlpha ? "Codex incorpora sesiones estructuradas sobre su CLI, permisos explícitos y seguimiento de mensajes. El terminal interactivo de Claude Code es experimental; aún falta validar inferencia real con cuentas autorizadas." : "Codex tiene un adaptador inicial de solo lectura; las sesiones estructuradas y la integración de Claude Code siguen en desarrollo."}
 
 ## Participar
 
@@ -630,7 +640,10 @@ async function doc(section) {
         '<ol class="arch-flow" aria-label="Architecture flow"><li><strong>React / CodeMirror</strong><p>Native WebView interface, manually edit and view files.</p></li><li><strong>Typed Tauri IPC</strong><p>Explicit native command boundary.</p></li><li><strong>Rust core</strong><p>Selected workspace operations and provider process management.</p></li><li><strong>Installed CLI</strong><p>Official provider controls its own authentication and permissions.</p></li></ol>' +
         body;
     }
-    if (current === "roadmap") {
+    if (
+      current === "roadmap" &&
+      !source.includes("M4 - Proactive local bots")
+    ) {
       body +=
         '<h2 id="future-bots">Future · Proactive bots</h2><p>Possible local opt-in checks triggered by a schedule or local event. Start from a defined read-only scope, surface findings and proposed changes, require explicit human review for writes, and offer pause and stop controls. No auto-spending or automatic external actions. This is an exploration, not a shipped feature.</p>';
       headings.push({

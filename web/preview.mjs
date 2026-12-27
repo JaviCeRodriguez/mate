@@ -4,7 +4,7 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 const dir = fileURLToPath(new URL("./dist/", import.meta.url));
 const root = resolve(dir);
-const base = process.env.SITE_BASE || "/mate/";
+const base = process.env.SITE_BASE || (process.env.VERCEL === "1" ? "/" : "/mate/");
 const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",

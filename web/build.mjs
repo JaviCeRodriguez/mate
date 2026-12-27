@@ -9,11 +9,11 @@ const appVersion = JSON.parse(
 ).version;
 const sessionAlpha = Number(appVersion.split(".")[1]) >= 2;
 const out = join(here, "dist");
-const base = process.env.SITE_BASE || "/mate/";
+const base = process.env.SITE_BASE || (process.env.VERCEL === "1" ? "/" : "/mate/");
 if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base))
   throw new Error("SITE_BASE must be a path beginning and ending in /");
 const canonicalOrigin =
-  process.env.SITE_ORIGIN || "https://javicerodriguez.github.io";
+  process.env.SITE_ORIGIN || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL === "1" ? "https://mate-ide.vercel.app" : "https://javicerodriguez.github.io");
 const origin = new URL(canonicalOrigin);
 if (origin.protocol !== "https:" || origin.pathname !== "/")
   throw new Error("SITE_ORIGIN must be a valid HTTPS origin");

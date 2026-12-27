@@ -3,7 +3,7 @@ import { access, readFile, readdir, stat } from "node:fs/promises";
 import { join, dirname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
-const base = process.env.SITE_BASE || "/mate/";
+const base = process.env.SITE_BASE || (process.env.VERCEL === "1" ? "/" : "/mate/");
 async function walk(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
   return (

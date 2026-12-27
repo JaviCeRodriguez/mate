@@ -18,3 +18,6 @@ The app remains a native alpha; the website does not distribute unsigned binarie
 ## Optional browser QA
 
 With Playwright installed in the parent repository (`npm ci` at root), run the local preview then execute `node web/tests/browser-review.mjs` from the repository root. Set `PLAYWRIGHT_MODULE` to an existing Playwright module path and `CHROME_EXECUTABLE` to an installed Chromium-compatible browser if needed. It captures desktop/mobile previews in the ignored `web/dist/review` directory, checks navigation, keyboard, responsive layout, reduced motion and copy controls (stubbed clipboard).
+## Vercel deployment
+
+Connect the existing GitHub repository and choose the web/ directory as the project root. Include source files outside that directory because the generator reads public documentation and screenshots from the repository root. The checked-in vercel.json supplies the static build and output configuration. Vercel builds at / and uses VERCEL_PROJECT_PRODUCTION_URL for canonical metadata; GitHub Pages continues building at /mate/. No environment credentials or paid services are required.

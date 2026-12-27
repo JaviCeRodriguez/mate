@@ -3,6 +3,7 @@
 Extension of the incumbent Mate dark graphite workspace, using the existing mint and sky-blue accent family. The landing puts an actual product screenshot at center stage with a lightly animated frame and console prompt; the docs prioritize long-form reading, code blocks, and clear navigation. No fake screenshot, customer claim, download or benchmark.
 
 ## Tokens
+
 - Surface #12191c / #151d20, elevated #1c292b
 - Text #e3e9e7; muted #9fb2b1; border #344648
 - Mint #a1d5b4 / dark ink #14281f; sky #a1cee9

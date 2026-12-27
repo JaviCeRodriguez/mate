@@ -1,123 +1,468 @@
-import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, posix, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, posix, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoDir = resolve(here, '..');
-const out = join(here, 'dist');
-const base = process.env.SITE_BASE || '/mate/';
-if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base)) throw new Error('SITE_BASE must be a path beginning and ending in /');
-const canonicalOrigin = process.env.SITE_ORIGIN || 'https://javicerodriguez.github.io';
+const repoDir = resolve(here, "..");
+const out = join(here, "dist");
+const base = process.env.SITE_BASE || "/mate/";
+if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base))
+  throw new Error("SITE_BASE must be a path beginning and ending in /");
+const canonicalOrigin =
+  process.env.SITE_ORIGIN || "https://javicerodriguez.github.io";
 const origin = new URL(canonicalOrigin);
-if (origin.protocol !== 'https:' || origin.pathname !== '/') throw new Error('SITE_ORIGIN must be a valid HTTPS origin');
-const absolute = path => new URL(base + path, origin).href;
-const url = path => base + path;
-const repo = 'https://github.com/JaviCeRodriguez/mate';
-const run = repo + '/actions/runs/52188322335';
-const github = path => repo + '/blob/main/' + path;
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+if (origin.protocol !== "https:" || origin.pathname !== "/")
+  throw new Error("SITE_ORIGIN must be a valid HTTPS origin");
+const absolute = (path) => new URL(base + path, origin).href;
+const url = (path) => base + path;
+const repo = "https://github.com/JaviCeRodriguez/mate";
+const run = repo + "/actions/runs/52188322335";
+const github = (path) => repo + "/blob/main/" + path;
+const escape = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        char
+      ],
+  );
 const icon = (name) => {
   const paths = {
     arrow: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
     code: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/>',
     terminal: '<path d="m4 6 6 6-6 6m8 0h8"/>',
-    files: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
-    shield: '<path d="M12 22s8-3 8-11V5l-8-3-8 3v6c0 8 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+    files:
+      '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
+    shield:
+      '<path d="M12 22s8-3 8-11V5l-8-3-8 3v6c0 8 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
     speed: '<path d="M4 19a9 9 0 1 1 16 0M12 12l5-5M10 19h4"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+    calendar:
+      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
     activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-    github: '<path d="M9 21v-4a4 4 0 0 0-1-3c-4-.5-5-2-5-5a6 6 0 0 1 1.5-4V2s2.5 0 4 2a13 13 0 0 1 7 0c1.5-2 4-2 4-2v3A6 6 0 0 1 21 9c0 3-1 4.5-5 5a4 4 0 0 0-1 3v4M9 18c-4 1-5-1-6-2"/>',
+    github:
+      '<path d="M9 21v-4a4 4 0 0 0-1-3c-4-.5-5-2-5-5a6 6 0 0 1 1.5-4V2s2.5 0 4 2a13 13 0 0 1 7 0c1.5-2 4-2 4-2v3A6 6 0 0 1 21 9c0 3-1 4.5-5 5a4 4 0 0 0-1 3v4M9 18c-4 1-5-1-6-2"/>',
   };
-  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
+  return (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    paths[name] +
+    "</svg>"
+  );
 };
-const flag = '<svg class="flag" viewBox="0 0 24 16" role="img" aria-label="Argentina"><rect width="24" height="16" rx="2" fill="#f4f7f4"/><path d="M0 2a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v3H0zm0 9h24v3a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2z" fill="#a1cee9"/><circle cx="12" cy="8" r="1.8" fill="#b88d31"/></svg>';
+const flag =
+  '<svg class="flag" viewBox="0 0 24 16" role="img" aria-label="Argentina"><rect width="24" height="16" rx="2" fill="#f4f7f4"/><path d="M0 2a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v3H0zm0 9h24v3a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2z" fill="#a1cee9"/><circle cx="12" cy="8" r="1.8" fill="#b88d31"/></svg>';
 const sections = [
-  {slug:'', title:'Overview', group:'Get started', desc:'What Mate is and how the alpha works.'},
-  {slug:'getting-started', title:'Getting started', group:'Get started', desc:'Build the native app or explore a browser fixture.'},
-  {slug:'editing', title:'Working with files', group:'Use Mate', desc:'Open a workspace and edit, create, save or delete text files.'},
-  {slug:'providers', title:'Agent providers', group:'Use Mate', desc:'Local CLI integration, authentication and permissions.', source:'docs/PROVIDERS.md'},
-  {slug:'architecture', title:'Architecture', group:'Develop', desc:'The native core, WebView and provider boundaries.', source:'docs/ARCHITECTURE.md'},
-  {slug:'performance', title:'Performance', group:'Develop', desc:'Measurement methodology and targets, not promises.', source:'docs/PERFORMANCE.md'},
-  {slug:'verification', title:'Verification', group:'Develop', desc:'Actual test, build and smoke results.', source:'docs/VERIFICATION.md'},
-  {slug:'roadmap', title:'Roadmap', group:'Project', desc:'Milestones, acceptance gates and future bots.', source:'ROADMAP.md'},
-  {slug:'contributing', title:'Contributing', group:'Project', desc:'How to submit tested changes to Mate.', source:'CONTRIBUTING.md'},
-  {slug:'security', title:'Security', group:'Project', desc:'The alpha security model and reporting guidance.', source:'SECURITY.md'},
-  {slug:'es', title:'Inicio rápido (ES)', group:'Español', desc:'Una guía para arrancar con Mate desde el código fuente.'},
+  {
+    slug: "",
+    title: "Overview",
+    group: "Get started",
+    desc: "What Mate is and how the alpha works.",
+  },
+  {
+    slug: "getting-started",
+    title: "Getting started",
+    group: "Get started",
+    desc: "Build the native app or explore a browser fixture.",
+  },
+  {
+    slug: "editing",
+    title: "Working with files",
+    group: "Use Mate",
+    desc: "Open a workspace and edit, create, save or delete text files.",
+  },
+  {
+    slug: "providers",
+    title: "Agent providers",
+    group: "Use Mate",
+    desc: "Local CLI integration, authentication and permissions.",
+    source: "docs/PROVIDERS.md",
+  },
+  {
+    slug: "architecture",
+    title: "Architecture",
+    group: "Develop",
+    desc: "The native core, WebView and provider boundaries.",
+    source: "docs/ARCHITECTURE.md",
+  },
+  {
+    slug: "performance",
+    title: "Performance",
+    group: "Develop",
+    desc: "Measurement methodology and targets, not promises.",
+    source: "docs/PERFORMANCE.md",
+  },
+  {
+    slug: "verification",
+    title: "Verification",
+    group: "Develop",
+    desc: "Actual test, build and smoke results.",
+    source: "docs/VERIFICATION.md",
+  },
+  {
+    slug: "roadmap",
+    title: "Roadmap",
+    group: "Project",
+    desc: "Milestones, acceptance gates and future bots.",
+    source: "ROADMAP.md",
+  },
+  {
+    slug: "contributing",
+    title: "Contributing",
+    group: "Project",
+    desc: "How to submit tested changes to Mate.",
+    source: "CONTRIBUTING.md",
+  },
+  {
+    slug: "security",
+    title: "Security",
+    group: "Project",
+    desc: "The alpha security model and reporting guidance.",
+    source: "SECURITY.md",
+  },
+  {
+    slug: "es",
+    title: "Inicio rápido (ES)",
+    group: "Español",
+    desc: "Una guía para arrancar con Mate desde el código fuente.",
+  },
 ];
-const docPath = slug => 'docs/' + (slug ? slug+'/' : '');
-function logo(){return '<a class="brand" href="'+url('')+'" aria-label="Mate home"><img src="'+url('favicon.svg')+'" alt="" width="34" height="34"><span>mate<span class="brand-point">.</span></span></a>';}
-function header(current){
-  const docState=current==='docs'?' aria-current="page"':'';
-  const links='<a href="'+url('docs/')+'"'+docState+'>Docs</a><a href="'+url('docs/roadmap/')+'">Roadmap</a><a href="'+url('docs/contributing/')+'">Contribute</a>';
-  return '<a class="skip-link" href="#main">Skip to content</a><header class="topbar"><div class="shell header-row">'+logo()+'<span class="alpha">Alpha</span><nav class="topnav" aria-label="Main">'+links+'</nav><a class="github-link" href="'+repo+'">'+icon('github')+' GitHub</a><details class="mobile-nav"><summary>Menu</summary><nav class="links" aria-label="Mobile">'+links+'<a href="'+repo+'">GitHub</a></nav></details></div></header>';
+const docPath = (slug) => "docs/" + (slug ? slug + "/" : "");
+function logo() {
+  return (
+    '<a class="brand" href="' +
+    url("") +
+    '" aria-label="Mate home"><img src="' +
+    url("favicon.svg") +
+    '" alt="" width="34" height="34"><span>mate<span class="brand-point">.</span></span></a>'
+  );
 }
-function footer(){
-  return '<footer class="footer"><div class="shell"><div class="foot-row"><div>'+logo()+'<div>'+flag+'Hecho en Argentina. Built in the open.</div></div><nav aria-label="Footer"><ul><li><a href="'+url('docs/')+'">Documentation</a></li><li><a href="'+url('docs/es/')+'">Inicio en español</a></li><li><a href="'+github('LICENSE')+'">MIT License</a></li><li><a href="'+repo+'">GitHub</a></li></ul></nav></div><p class="legal">Mate is an independent project, not affiliated with OpenAI, Anthropic, Orca or T3 Code. Provider terms and availability apply. The software is in development alpha.</p></div></footer>';
+function header(current) {
+  const docState = current === "docs" ? ' aria-current="page"' : "";
+  const links =
+    '<a href="' +
+    url("docs/") +
+    '"' +
+    docState +
+    '>Docs</a><a href="' +
+    url("docs/roadmap/") +
+    '">Roadmap</a><a href="' +
+    url("docs/contributing/") +
+    '">Contribute</a>';
+  return (
+    '<a class="skip-link" href="#main">Skip to content</a><header class="topbar"><div class="shell header-row">' +
+    logo() +
+    '<span class="alpha">Alpha</span><nav class="topnav" aria-label="Main">' +
+    links +
+    '</nav><a class="github-link" href="' +
+    repo +
+    '">' +
+    icon("github") +
+    ' GitHub</a><details class="mobile-nav"><summary>Menu</summary><nav class="links" aria-label="Mobile">' +
+    links +
+    '<a href="' +
+    repo +
+    '">GitHub</a></nav></details></div></header>'
+  );
 }
-function render({title,description,path,main,current}){
-  return '<!doctype html>\n<html lang="'+(path==='docs/es/'?'es':'en')+'"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+escape(title)+'</title><meta name="description" content="'+escape(description)+'"><meta name="theme-color" content="#12191c"><link rel="icon" href="'+url('favicon.svg')+'" type="image/svg+xml"><link rel="canonical" href="'+escape(absolute(path))+'"><meta property="og:type" content="website"><meta property="og:site_name" content="Mate"><meta property="og:title" content="'+escape(title)+'"><meta property="og:description" content="'+escape(description)+'"><meta property="og:url" content="'+escape(absolute(path))+'"><meta property="og:image" content="'+escape(absolute('mate-workspace.png'))+'"><meta property="og:image:alt" content="Mate browser fixture: workspace explorer, coding agent panel and manual code editor."><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="'+url('styles.css')+'"></head><body>'+header(current)+main+footer()+'<script src="'+url('main.js')+'" defer></script></body></html>\n';
+function footer() {
+  return (
+    '<footer class="footer"><div class="shell"><div class="foot-row"><div>' +
+    logo() +
+    "<div>" +
+    flag +
+    'Hecho en Argentina. Built in the open.</div></div><nav aria-label="Footer"><ul><li><a href="' +
+    url("docs/") +
+    '">Documentation</a></li><li><a href="' +
+    url("docs/es/") +
+    '">Inicio en español</a></li><li><a href="' +
+    github("LICENSE") +
+    '">MIT License</a></li><li><a href="' +
+    repo +
+    '">GitHub</a></li></ul></nav></div><p class="legal">Mate is an independent project, not affiliated with OpenAI, Anthropic, Orca or T3 Code. Provider terms and availability apply. The software is in development alpha.</p></div></footer>'
+  );
 }
-function button(path,label,style=''){
-  return '<a class="button '+style+'" href="'+path+'">'+escape(label)+icon('arrow')+'</a>';
+function render({ title, description, path, main, current }) {
+  return (
+    '<!doctype html>\n<html lang="' +
+    (path === "docs/es/" ? "es" : "en") +
+    '"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' +
+    escape(title) +
+    '</title><meta name="description" content="' +
+    escape(description) +
+    '"><meta name="theme-color" content="#12191c"><link rel="icon" href="' +
+    url("favicon.svg") +
+    '" type="image/svg+xml"><link rel="canonical" href="' +
+    escape(absolute(path)) +
+    '"><meta property="og:type" content="website"><meta property="og:site_name" content="Mate"><meta property="og:title" content="' +
+    escape(title) +
+    '"><meta property="og:description" content="' +
+    escape(description) +
+    '"><meta property="og:url" content="' +
+    escape(absolute(path)) +
+    '"><meta property="og:image" content="' +
+    escape(absolute("mate-workspace.png")) +
+    '"><meta property="og:image:alt" content="Mate browser fixture: workspace explorer, coding agent panel and manual code editor."><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="' +
+    url("styles.css") +
+    '"></head><body>' +
+    header(current) +
+    main +
+    footer() +
+    '<script src="' +
+    url("main.js") +
+    '" defer></script></body></html>\n'
+  );
 }
-function home(){
-  const steps=[
-    ['M0 · Desktop foundation','Native workspace editor, early provider adapter and build workflow.','Current alpha'],
-    ['M1 · Agent sessions','Structured CLI chat, resumable threads and native approval controls.','In development'],
-    ['M2 · Full IDE','Tabs, Git worktrees, terminal, file search and language-server support.','Planned'],
-    ['M3 · Your own models','Local compatible CLIs and explicit capability discovery.','Planned'],
+function button(path, label, style = "") {
+  return (
+    '<a class="button ' +
+    style +
+    '" href="' +
+    path +
+    '">' +
+    escape(label) +
+    icon("arrow") +
+    "</a>"
+  );
+}
+function home() {
+  const steps = [
+    [
+      "M0 · Desktop foundation",
+      "Native workspace editor, early provider adapter and build workflow.",
+      "Current alpha",
+    ],
+    [
+      "M1 · Agent sessions",
+      "Structured CLI chat, resumable threads and native approval controls.",
+      "In development",
+    ],
+    [
+      "M2 · Full IDE",
+      "Tabs, Git worktrees, terminal, file search and language-server support.",
+      "Planned",
+    ],
+    [
+      "M3 · Your own models",
+      "Local compatible CLIs and explicit capability discovery.",
+      "Planned",
+    ],
   ];
-  return '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><h1>Your code.<br>Your <span>Mate.</span></h1><p>An open-source desktop IDE for writing code yourself and working with coding agents. Your tools, your workspace, on your machine.</p><div class="actions">'+button(url('docs/getting-started/'),'Build from source')+button(repo,'View on GitHub','secondary')+'</div></div><div class="hero-side"><div class="status"><i class="dot"></i> Open-source development alpha</div><p>Tauri + Rust core, native WebView, React and CodeMirror. Built to stay lean. No Mate-hosted backend.</p><div class="command"><span>$</span> npm run tauri dev</div></div></div><div class="studio"><div class="studio-bar"><span><i class="dot"></i><strong>Mate workspace</strong></span><span class="sample-label">Browser fixture · public preview</span></div><img src="'+url('mate-workspace.png')+'" alt="Mate alpha browser fixture showing workspaces on the left, an agent session in the center, and file explorer plus TypeScript editor on the right." width="1440" height="900" fetchpriority="high" decoding="async"></div><div class="studio-caption"><span>Actual alpha UI with sample files. Native Mate is required for host filesystem and agent CLI access.</span><a href="'+url('mate-workspace.png')+'">Open full-size preview</a></div></section><div class="platform-strip"><strong>Desktop-first · cross-platform targets</strong><span class="platform ok">'+icon('check')+' Windows native smoke</span><span class="platform">'+icon('check')+' macOS ARM / Intel CI</span><span class="platform">'+icon('check')+' Linux CI</span><a href="'+run+'" class="platform pending">See build evidence</a></div><section class="section reveal"><h2>Work in one place. <span>Stay in control.</span></h2><p class="lead">Mate brings the agent session and the editor together without trying to take ownership of your source code or your provider account.</p><div class="feature-layout"><article class="feature-main"><h3>Agents are tools. You are the developer.</h3><p>Start from an installed official CLI. The first alpha includes a read-only Codex adapter. Structured sessions and Claude Code integration are being developed, not yet production-ready.</p><div class="code-card"><span class="comment"># Authenticate yourself, outside Mate</span><br><span>$</span> codex login<br><span class="comment"># Open Mate after installing the official CLI</span><br><span>$</span> npm run tauri dev</div><a class="inline-link" href="'+url('docs/providers/')+'">Understand provider boundaries '+icon('arrow')+'</a></article><div class="feature-list"><article class="feature-copy">'+icon('files')+'<div><h3>Edit directly</h3><p>Browse a selected project, create text files, edit and save them, or delete with confirmation. CodeMirror loads when a file is opened.</p></div></article><article class="feature-copy">'+icon('shield')+'<div><h3>Explicit local boundaries</h3><p>The Rust core checks paths against the selected workspace. Login stays with the provider, and Mate does not copy session tokens.</p></div></article><article class="feature-copy">'+icon('speed')+'<div><h3>Performance, with evidence</h3><p>Native WebView and a small frontend shell. Performance goals are measured separately from provider inference; the benchmarks will be published as they are collected.</p></div></article></div></div><a class="inline-link" href="'+url('docs/architecture/')+'">Explore the architecture '+icon('arrow')+'</a></section><section class="section reveal"><h2>Build in the open.</h2><p class="lead">Milestones are acceptance gates, not promises or launch dates. Every new capability should be reviewable, testable and explicit about what it can do.</p><div class="roadmap-grid"><ol class="roadmap-steps">'+steps.map(([name,desc,tag],i)=>'<li class="'+(i===0?'current':'')+'"><i class="step-dot" aria-hidden="true"></i><div><h3>'+escape(name)+'</h3><p>'+escape(desc)+'</p></div><span class="step-tag">'+escape(tag)+'</span></li>').join('')+'</ol><article class="bot-panel"><span class="future-label">Future exploration</span><h3>Agents that know when to help.</h3><p>Inspired by proactive bots, Mate may one day run opt-in local checks on schedules or events. You decide their scope. Suggestions first, human review for changes, clear pause and stop controls.</p><div class="bot-flow"><div class="bot-flow-row">'+icon('calendar')+'<span>Scheduled task or local event</span><span>Opt in</span></div><div class="bot-flow-row">'+icon('activity')+'<span>Read-only check and suggestion</span><span>Observable</span></div><div class="bot-flow-row">'+icon('shield')+'<span>Approve a proposed change</span><span>Human review</span></div></div><a class="inline-link" href="'+url('docs/roadmap/')+'">Read the roadmap '+icon('arrow')+'</a></article></div></section><section class="cta"><div><h2>Make this IDE yours.</h2><p>Read the code, try the alpha in a disposable workspace, or help shape the roadmap. MIT licensed, made in Argentina.</p></div><div class="actions">'+button(url('docs/getting-started/'),'Get started')+button(url('docs/contributing/'),'Contribute','secondary')+'</div></section></div></main>';
+  return (
+    '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><h1>Your code.<br>Your <span>Mate.</span></h1><p>An open-source desktop IDE for writing code yourself and working with coding agents. Your tools, your workspace, on your machine.</p><div class="actions">' +
+    button(url("docs/getting-started/"), "Build from source") +
+    button(repo, "View on GitHub", "secondary") +
+    '</div></div><div class="hero-side"><div class="status"><i class="dot"></i> Open-source development alpha</div><p>Tauri + Rust core, native WebView, React and CodeMirror. Built to stay lean. No Mate-hosted backend.</p><div class="command"><span>$</span> npm run tauri dev</div></div></div><div class="studio"><div class="studio-bar"><span><i class="dot"></i><strong>Mate workspace</strong></span><span class="sample-label">Browser fixture · public preview</span></div><img src="' +
+    url("mate-workspace.png") +
+    '" alt="Mate alpha browser fixture showing workspaces on the left, an agent session in the center, and file explorer plus TypeScript editor on the right." width="1440" height="900" fetchpriority="high" decoding="async"></div><div class="studio-caption"><span>Actual alpha UI with sample files. Native Mate is required for host filesystem and agent CLI access.</span><a href="' +
+    url("mate-workspace.png") +
+    '">Open full-size preview</a></div></section><div class="platform-strip"><strong>Desktop-first · cross-platform targets</strong><span class="platform ok">' +
+    icon("check") +
+    ' Windows native smoke</span><span class="platform">' +
+    icon("check") +
+    ' macOS ARM / Intel CI</span><span class="platform">' +
+    icon("check") +
+    ' Linux CI</span><a href="' +
+    run +
+    '" class="platform pending">See build evidence</a></div><section class="section reveal"><h2>Work in one place. <span>Stay in control.</span></h2><p class="lead">Mate brings the agent session and the editor together without trying to take ownership of your source code or your provider account.</p><div class="feature-layout"><article class="feature-main"><h3>Agents are tools. You are the developer.</h3><p>Start from an installed official CLI. The first alpha includes a read-only Codex adapter. Structured sessions and Claude Code integration are being developed, not yet production-ready.</p><div class="code-card"><span class="comment"># Authenticate yourself, outside Mate</span><br><span>$</span> codex login<br><span class="comment"># Open Mate after installing the official CLI</span><br><span>$</span> npm run tauri dev</div><a class="inline-link" href="' +
+    url("docs/providers/") +
+    '">Understand provider boundaries ' +
+    icon("arrow") +
+    '</a></article><div class="feature-list"><article class="feature-copy">' +
+    icon("files") +
+    '<div><h3>Edit directly</h3><p>Browse a selected project, create text files, edit and save them, or delete with confirmation. CodeMirror loads when a file is opened.</p></div></article><article class="feature-copy">' +
+    icon("shield") +
+    '<div><h3>Explicit local boundaries</h3><p>The Rust core checks paths against the selected workspace. Login stays with the provider, and Mate does not copy session tokens.</p></div></article><article class="feature-copy">' +
+    icon("speed") +
+    '<div><h3>Performance, with evidence</h3><p>Native WebView and a small frontend shell. Performance goals are measured separately from provider inference; the benchmarks will be published as they are collected.</p></div></article></div></div><a class="inline-link" href="' +
+    url("docs/architecture/") +
+    '">Explore the architecture ' +
+    icon("arrow") +
+    '</a></section><section class="section reveal"><h2>Build in the open.</h2><p class="lead">Milestones are acceptance gates, not promises or launch dates. Every new capability should be reviewable, testable and explicit about what it can do.</p><div class="roadmap-grid"><ol class="roadmap-steps">' +
+    steps
+      .map(
+        ([name, desc, tag], i) =>
+          '<li class="' +
+          (i === 0 ? "current" : "") +
+          '"><i class="step-dot" aria-hidden="true"></i><div><h3>' +
+          escape(name) +
+          "</h3><p>" +
+          escape(desc) +
+          '</p></div><span class="step-tag">' +
+          escape(tag) +
+          "</span></li>",
+      )
+      .join("") +
+    '</ol><article class="bot-panel"><span class="future-label">Future exploration</span><h3>Agents that know when to help.</h3><p>Inspired by proactive bots, Mate may one day run opt-in local checks on schedules or events. You decide their scope. Suggestions first, human review for changes, clear pause and stop controls.</p><div class="bot-flow"><div class="bot-flow-row">' +
+    icon("calendar") +
+    '<span>Scheduled task or local event</span><span>Opt in</span></div><div class="bot-flow-row">' +
+    icon("activity") +
+    '<span>Read-only check and suggestion</span><span>Observable</span></div><div class="bot-flow-row">' +
+    icon("shield") +
+    '<span>Approve a proposed change</span><span>Human review</span></div></div><a class="inline-link" href="' +
+    url("docs/roadmap/") +
+    '">Read the roadmap ' +
+    icon("arrow") +
+    '</a></article></div></section><section class="cta"><div><h2>Make this IDE yours.</h2><p>Read the code, try the alpha in a disposable workspace, or help shape the roadmap. MIT licensed, made in Argentina.</p></div><div class="actions">' +
+    button(url("docs/getting-started/"), "Get started") +
+    button(url("docs/contributing/"), "Contribute", "secondary") +
+    "</div></section></div></main>"
+  );
 }
 
 // Small, intentionally constrained Markdown renderer for the committed engineering docs.
 // All text and attributes are escaped. Raw HTML is not interpreted.
-const sourceToDoc = Object.fromEntries(sections.filter(s => s.source).map(s => [s.source, docPath(s.slug)]));
-function linkTarget(target,filename){
+const sourceToDoc = Object.fromEntries(
+  sections.filter((s) => s.source).map((s) => [s.source, docPath(s.slug)]),
+);
+function linkTarget(target, filename) {
   if (/^https?:\/\//i.test(target)) return target;
-  if (/^[a-z]+:/i.test(target)) return '#';
-  if (target.startsWith('#')) return target;
-  const [path, fragment] = target.split('#',2);
-  const full = posix.normalize(posix.join(posix.dirname(filename || 'README.md'),path));
-  if (full.startsWith('../')) return repo;
-  return (sourceToDoc[full] ? url(sourceToDoc[full]) : github(full))+(fragment?'#'+fragment:'');
+  if (/^[a-z]+:/i.test(target)) return "#";
+  if (target.startsWith("#")) return target;
+  const [path, fragment] = target.split("#", 2);
+  const full = posix.normalize(
+    posix.join(posix.dirname(filename || "README.md"), path),
+  );
+  if (full.startsWith("../")) return repo;
+  return (
+    (sourceToDoc[full] ? url(sourceToDoc[full]) : github(full)) +
+    (fragment ? "#" + fragment : "")
+  );
 }
-function inline(value, filename){
-  const re=/`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
-  let text='',last=0;
-  for (const match of value.matchAll(re)){
-    text+=escape(value.slice(last,match.index));
-    if(match[1]) text+='<code>'+escape(match[1])+'</code>';
-    else if(match[2]) text+='<a href="'+escape(linkTarget(match[3],filename))+'">'+escape(match[2])+'</a>';
-    else if(match[4]) text+='<strong>'+escape(match[4])+'</strong>';
-    else text+='<em>'+escape(match[5])+'</em>';
-    last=match.index+match[0].length;
+function inline(value, filename) {
+  const re = /`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+  let text = "",
+    last = 0;
+  for (const match of value.matchAll(re)) {
+    text += escape(value.slice(last, match.index));
+    if (match[1]) text += "<code>" + escape(match[1]) + "</code>";
+    else if (match[2])
+      text +=
+        '<a href="' +
+        escape(linkTarget(match[3], filename)) +
+        '">' +
+        escape(match[2]) +
+        "</a>";
+    else if (match[4]) text += "<strong>" + escape(match[4]) + "</strong>";
+    else text += "<em>" + escape(match[5]) + "</em>";
+    last = match.index + match[0].length;
   }
-  return text+escape(value.slice(last));
+  return text + escape(value.slice(last));
 }
-function markdown(input,filename){
-  const lines=input.replace(/^\uFEFF/,'').split(/\r?\n/);
-  let html='',paragraph=[],list='',fence=null,block=[],headingSeen=false;
-  const headings=[],ids=new Map();
-  const flush=()=>{if(paragraph.length){html+='<p>'+inline(paragraph.join(' '),filename)+'</p>\n';paragraph=[];}};
-  const closeList=()=>{if(list){html+='</'+(list==='checks'?'ul':list)+'>\n';list='';}};
-  for(const line of lines){
-    if(fence!==null){if(line.startsWith('```')){html+='<pre><code>'+escape(block.join('\n'))+'</code></pre>\n';fence=null;block=[];}else block.push(line);continue;}
-    if(line.startsWith('```')){flush();closeList();fence=line.slice(3);continue;}
-    const head=line.match(/^(#{1,6})\s+(.+)$/);
-    if(head){flush();closeList();if(!headingSeen&&head[1]==='#'){headingSeen=true;continue;}headingSeen=true;const level=Math.max(2,Math.min(6,head[1].length));let slug=head[2].toLowerCase().replace(/[^a-z0-9\s-]/g,'').trim().replace(/\s+/g,'-')||'section';const count=(ids.get(slug)||0)+1;ids.set(slug,count);if(count>1)slug+='-'+count;headings.push({id:slug,title:head[2],level});html+='<h'+level+' id="'+slug+'">'+inline(head[2],filename)+'</h'+level+'>\n';continue;}
-    if (!line.trim()) {flush();closeList();continue;}
-    const item=line.match(/^\s*([-*]|\d+\.)\s+(.+)$/);
-    if(item){flush();const check=item[2].match(/^\[([ xX])\]\s+(.+)$/);const current=check?'checks':/\d/.test(item[1])?'ol':'ul';if(current!==list){closeList();list=current;html+=current==='checks'?'<ul class="checks">':'<'+current+'>';}html+='<li>'+(check?'<input type="checkbox" disabled '+(check[1].toLowerCase()==='x'?'checked':'')+' aria-label="'+(check[1].toLowerCase()==='x'?'Complete':'Incomplete')+'">':'')+inline(check?check[2]:item[2],filename)+'</li>';continue;}
+function markdown(input, filename) {
+  const lines = input.replace(/^\uFEFF/, "").split(/\r?\n/);
+  let html = "",
+    paragraph = [],
+    list = "",
+    fence = null,
+    block = [],
+    headingSeen = false;
+  const headings = [],
+    ids = new Map();
+  const flush = () => {
+    if (paragraph.length) {
+      html += "<p>" + inline(paragraph.join(" "), filename) + "</p>\n";
+      paragraph = [];
+    }
+  };
+  const closeList = () => {
+    if (list) {
+      html += "</" + (list === "checks" ? "ul" : list) + ">\n";
+      list = "";
+    }
+  };
+  for (const line of lines) {
+    if (fence !== null) {
+      if (line.startsWith("```")) {
+        html += "<pre><code>" + escape(block.join("\n")) + "</code></pre>\n";
+        fence = null;
+        block = [];
+      } else block.push(line);
+      continue;
+    }
+    if (line.startsWith("```")) {
+      flush();
+      closeList();
+      fence = line.slice(3);
+      continue;
+    }
+    const head = line.match(/^(#{1,6})\s+(.+)$/);
+    if (head) {
+      flush();
+      closeList();
+      if (!headingSeen && head[1] === "#") {
+        headingSeen = true;
+        continue;
+      }
+      headingSeen = true;
+      const level = Math.max(2, Math.min(6, head[1].length));
+      let slug =
+        head[2]
+          .toLowerCase()
+          .replace(/[^a-z0-9\s-]/g, "")
+          .trim()
+          .replace(/\s+/g, "-") || "section";
+      const count = (ids.get(slug) || 0) + 1;
+      ids.set(slug, count);
+      if (count > 1) slug += "-" + count;
+      headings.push({ id: slug, title: head[2], level });
+      html +=
+        "<h" +
+        level +
+        ' id="' +
+        slug +
+        '">' +
+        inline(head[2], filename) +
+        "</h" +
+        level +
+        ">\n";
+      continue;
+    }
+    if (!line.trim()) {
+      flush();
+      closeList();
+      continue;
+    }
+    const item = line.match(/^\s*([-*]|\d+\.)\s+(.+)$/);
+    if (item) {
+      flush();
+      const check = item[2].match(/^\[([ xX])\]\s+(.+)$/);
+      const current = check ? "checks" : /\d/.test(item[1]) ? "ol" : "ul";
+      if (current !== list) {
+        closeList();
+        list = current;
+        html +=
+          current === "checks" ? '<ul class="checks">' : "<" + current + ">";
+      }
+      html +=
+        "<li>" +
+        (check
+          ? '<input type="checkbox" disabled ' +
+            (check[1].toLowerCase() === "x" ? "checked" : "") +
+            ' aria-label="' +
+            (check[1].toLowerCase() === "x" ? "Complete" : "Incomplete") +
+            '">'
+          : "") +
+        inline(check ? check[2] : item[2], filename) +
+        "</li>";
+      continue;
+    }
     closeList();
-    if(line.startsWith('> ')){flush();html+='<blockquote><p>'+inline(line.slice(2),filename)+'</p></blockquote>';continue;}
+    if (line.startsWith("> ")) {
+      flush();
+      html +=
+        "<blockquote><p>" +
+        inline(line.slice(2), filename) +
+        "</p></blockquote>";
+      continue;
+    }
     paragraph.push(line.trim());
   }
-  flush();closeList();
-  if(fence!==null)html+='<pre><code>'+escape(block.join('\n'))+'</code></pre>';
-  return {html,headings};
+  flush();
+  closeList();
+  if (fence !== null)
+    html += "<pre><code>" + escape(block.join("\n")) + "</code></pre>";
+  return { html, headings };
 }
 const gettingStarted = `# Getting started
 
@@ -224,49 +569,198 @@ El repositorio es público y la licencia es MIT. Podés seguir el [roadmap](ROAD
 
 Los bots proactivos son una idea futura: deberían activarse de manera explícita, operar dentro de un alcance local definido y requerir revisión humana para realizar cambios.
 `;
-const overview = `<p>Mate is a local-first desktop workspace. It brings the agent session and manual editing into the same native window, while leaving the provider login with you. Its alpha is being built in public.</p><div class="note"><h3>Development alpha</h3><p>Start with disposable workspaces. A native Windows build and smoke test are recorded; CI also targets macOS and Linux. Provider entitlement, native UI on every platform and production-ready releases are not claims this site makes.</p></div><h2 id="choose-your-path">Choose your path</h2><div class="docs-index-grid">${sections.filter(s=>s.slug&&s.slug!=='es').map(s=>'<a href="'+url(docPath(s.slug))+'"><strong>'+escape(s.title)+'</strong><span>'+escape(s.desc)+'</span></a>').join('')}</div><h2 id="en-espanol">En español</h2><p>Mate es un proyecto argentino de código abierto. <a href="${url('docs/es/')}">Leé el inicio rápido en español.</a></p>`;
-function docsNav(current){
-  let out='',last='';
-  for(const section of sections){
-    if(section.group!==last){out+='<li class="group">'+escape(section.group)+'</li>';last=section.group;}
-    out+='<li><a href="'+url(docPath(section.slug))+'"'+(current===section.slug?' aria-current="page"':'')+'>'+escape(section.title)+'</a></li>';
+const overview = `<p>Mate is a local-first desktop workspace. It brings the agent session and manual editing into the same native window, while leaving the provider login with you. Its alpha is being built in public.</p><div class="note"><h3>Development alpha</h3><p>Start with disposable workspaces. A native Windows build and smoke test are recorded; CI also targets macOS and Linux. Provider entitlement, native UI on every platform and production-ready releases are not claims this site makes.</p></div><h2 id="choose-your-path">Choose your path</h2><div class="docs-index-grid">${sections
+  .filter((s) => s.slug && s.slug !== "es")
+  .map(
+    (s) =>
+      '<a href="' +
+      url(docPath(s.slug)) +
+      '"><strong>' +
+      escape(s.title) +
+      "</strong><span>" +
+      escape(s.desc) +
+      "</span></a>",
+  )
+  .join(
+    "",
+  )}</div><h2 id="en-espanol">En español</h2><p>Mate es un proyecto argentino de código abierto. <a href="${url("docs/es/")}">Leé el inicio rápido en español.</a></p>`;
+function docsNav(current) {
+  let out = "",
+    last = "";
+  for (const section of sections) {
+    if (section.group !== last) {
+      out += '<li class="group">' + escape(section.group) + "</li>";
+      last = section.group;
+    }
+    out +=
+      '<li><a href="' +
+      url(docPath(section.slug)) +
+      '"' +
+      (current === section.slug ? ' aria-current="page"' : "") +
+      ">" +
+      escape(section.title) +
+      "</a></li>";
   }
   return out;
 }
-async function doc(section){
-  const current=section.slug;
-  const nav=docsNav(current);
-  let body,headings;
-  if(current===''){body=overview;headings=[{id:'choose-your-path',title:'Choose your path',level:2},{id:'en-espanol',title:'En español',level:2}];}
-  else {
-    const source=section.source?await readFile(join(repoDir,section.source),'utf8'):current==='getting-started'?gettingStarted:current==='editing'?editing:spanish;
-    ({html:body,headings}=markdown(source,section.source||'README.md'));
-    if(current==='architecture'){
-      body='<ol class="arch-flow" aria-label="Architecture flow"><li><strong>React / CodeMirror</strong><p>Native WebView interface, manually edit and view files.</p></li><li><strong>Typed Tauri IPC</strong><p>Explicit native command boundary.</p></li><li><strong>Rust core</strong><p>Selected workspace operations and provider process management.</p></li><li><strong>Installed CLI</strong><p>Official provider controls its own authentication and permissions.</p></li></ol>'+body;
+async function doc(section) {
+  const current = section.slug;
+  const nav = docsNav(current);
+  let body, headings;
+  if (current === "") {
+    body = overview;
+    headings = [
+      { id: "choose-your-path", title: "Choose your path", level: 2 },
+      { id: "en-espanol", title: "En español", level: 2 },
+    ];
+  } else {
+    const source = section.source
+      ? await readFile(join(repoDir, section.source), "utf8")
+      : current === "getting-started"
+        ? gettingStarted
+        : current === "editing"
+          ? editing
+          : spanish;
+    ({ html: body, headings } = markdown(
+      source,
+      section.source || "README.md",
+    ));
+    if (current === "architecture") {
+      body =
+        '<ol class="arch-flow" aria-label="Architecture flow"><li><strong>React / CodeMirror</strong><p>Native WebView interface, manually edit and view files.</p></li><li><strong>Typed Tauri IPC</strong><p>Explicit native command boundary.</p></li><li><strong>Rust core</strong><p>Selected workspace operations and provider process management.</p></li><li><strong>Installed CLI</strong><p>Official provider controls its own authentication and permissions.</p></li></ol>' +
+        body;
     }
-    if(current==='roadmap'){
-      body+='<h2 id="future-bots">Future · Proactive bots</h2><p>Possible local opt-in checks triggered by a schedule or local event. Start from a defined read-only scope, surface findings and proposed changes, require explicit human review for writes, and offer pause and stop controls. No auto-spending or automatic external actions. This is an exploration, not a shipped feature.</p>';
-      headings.push({id:'future-bots',title:'Future · Proactive bots',level:2});
+    if (current === "roadmap") {
+      body +=
+        '<h2 id="future-bots">Future · Proactive bots</h2><p>Possible local opt-in checks triggered by a schedule or local event. Start from a defined read-only scope, surface findings and proposed changes, require explicit human review for writes, and offer pause and stop controls. No auto-spending or automatic external actions. This is an exploration, not a shipped feature.</p>';
+      headings.push({
+        id: "future-bots",
+        title: "Future · Proactive bots",
+        level: 2,
+      });
     }
-    if(current==='verification')body+='<p>Live CI: <a href="'+repo+'/actions">GitHub Actions</a>. The <a href="'+run+'">initial recorded run</a> passed the macOS (ARM/Intel) and Linux jobs; Windows local native build passed while the Windows CI job had a format-check failure. Consult the latest CI before treating results as current.</p>';
+    if (current === "verification")
+      body +=
+        '<p>Live CI: <a href="' +
+        repo +
+        '/actions">GitHub Actions</a>. The <a href="' +
+        run +
+        '">initial recorded run</a> passed the macOS (ARM/Intel) and Linux jobs; Windows local native build passed while the Windows CI job had a format-check failure. Consult the latest CI before treating results as current.</p>';
   }
-  if(section.source)body+='<p class="doc-source">Source: <a href="'+github(section.source)+'">'+escape(section.source)+'</a>. This page is generated from the committed repository document.</p>';
-  const toc=headings.filter(h=>h.level===2).map(h=>'<li><a href="#'+escape(h.id)+'">'+escape(h.title)+'</a></li>').join('');
-  const index=sections.indexOf(section),previous=sections[index-1],next=sections[index+1];
-  const pager='<nav class="doc-pager" aria-label="Documentation pagination">'+(previous?'<a href="'+url(docPath(previous.slug))+'"><small>Previous</small>'+escape(previous.title)+'</a>':'')+(next?'<a href="'+url(docPath(next.slug))+'"><small>Next</small>'+escape(next.title)+'</a>':'')+'</nav>';
-  const main='<main id="main" class="shell docs-layout"><aside class="docs-nav"><h2>Documentation</h2><nav aria-label="Documentation"><ul>'+nav+'</ul></nav></aside><details class="doc-mobile"><summary>Documentation · '+escape(section.title)+'</summary><nav aria-label="Documentation mobile"><ul>'+nav+'</ul></nav></details><article class="doc-article"><p class="crumb"><a href="'+url('')+'">Home</a> / <a href="'+url('docs/')+'">Docs</a> / '+escape(section.title)+'</p><h1>'+escape(section.title)+'</h1><p class="intro">'+escape(section.desc)+'</p>'+body+pager+'</article>'+(toc?'<aside class="doc-toc"><nav aria-label="On this page"><strong>On this page</strong><ul>'+toc+'</ul></nav></aside>':'')+'</main>';
-  const path=docPath(current);
-  await output(path,render({title:section.title+' — Mate Docs',description:section.desc,path,main,current:'docs'}));
+  if (section.source)
+    body +=
+      '<p class="doc-source">Source: <a href="' +
+      github(section.source) +
+      '">' +
+      escape(section.source) +
+      "</a>. This page is generated from the committed repository document.</p>";
+  const toc = headings
+    .filter((h) => h.level === 2)
+    .map(
+      (h) =>
+        '<li><a href="#' + escape(h.id) + '">' + escape(h.title) + "</a></li>",
+    )
+    .join("");
+  const index = sections.indexOf(section),
+    previous = sections[index - 1],
+    next = sections[index + 1];
+  const pager =
+    '<nav class="doc-pager" aria-label="Documentation pagination">' +
+    (previous
+      ? '<a href="' +
+        url(docPath(previous.slug)) +
+        '"><small>Previous</small>' +
+        escape(previous.title) +
+        "</a>"
+      : "") +
+    (next
+      ? '<a href="' +
+        url(docPath(next.slug)) +
+        '"><small>Next</small>' +
+        escape(next.title) +
+        "</a>"
+      : "") +
+    "</nav>";
+  const main =
+    '<main id="main" class="shell docs-layout"><aside class="docs-nav"><h2>Documentation</h2><nav aria-label="Documentation"><ul>' +
+    nav +
+    '</ul></nav></aside><details class="doc-mobile"><summary>Documentation · ' +
+    escape(section.title) +
+    '</summary><nav aria-label="Documentation mobile"><ul>' +
+    nav +
+    '</ul></nav></details><article class="doc-article"><p class="crumb"><a href="' +
+    url("") +
+    '">Home</a> / <a href="' +
+    url("docs/") +
+    '">Docs</a> / ' +
+    escape(section.title) +
+    "</p><h1>" +
+    escape(section.title) +
+    '</h1><p class="intro">' +
+    escape(section.desc) +
+    "</p>" +
+    body +
+    pager +
+    "</article>" +
+    (toc
+      ? '<aside class="doc-toc"><nav aria-label="On this page"><strong>On this page</strong><ul>' +
+        toc +
+        "</ul></nav></aside>"
+      : "") +
+    "</main>";
+  const path = docPath(current);
+  await output(
+    path,
+    render({
+      title: section.title + " — Mate Docs",
+      description: section.desc,
+      path,
+      main,
+      current: "docs",
+    }),
+  );
 }
-async function output(path,content){const target=join(out,path,'index.html');await mkdir(dirname(target),{recursive:true});await writeFile(target,content,'utf8');}
+async function output(path, content) {
+  const target = join(out, path, "index.html");
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, content, "utf8");
+}
 
-await mkdir(out,{recursive:true});
-await cp(join(here,'public'),out,{recursive:true});
-await copyFile(join(repoDir,'screenshots','mate-workspace.png'),join(out,'mate-workspace.png'));
-await output('',render({title:'Mate — Your code. Your Mate.',description:'Open-source local-first desktop IDE made in Argentina. One workspace for coding agents and manual editing. Tauri, Rust, React and CodeMirror.',path:'',main:home()}));
-for(const section of sections)await doc(section);
-await writeFile(join(out,'.nojekyll'),'');
-await writeFile(join(out,'robots.txt'),'User-agent: *\nAllow: /\nSitemap: '+absolute('sitemap.xml')+'\n');
-const paths=['',...sections.map(s=>docPath(s.slug))];
-await writeFile(join(out,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(path=>'<url><loc>'+escape(absolute(path))+'</loc></url>').join('')+'</urlset>');
-console.log('Mate: generated '+paths.length+' pages at '+base+' (static HTML/CSS, no dependencies).');
+await mkdir(out, { recursive: true });
+await cp(join(here, "public"), out, { recursive: true });
+await copyFile(
+  join(repoDir, "screenshots", "mate-workspace.png"),
+  join(out, "mate-workspace.png"),
+);
+await output(
+  "",
+  render({
+    title: "Mate — Your code. Your Mate.",
+    description:
+      "Open-source local-first desktop IDE made in Argentina. One workspace for coding agents and manual editing. Tauri, Rust, React and CodeMirror.",
+    path: "",
+    main: home(),
+  }),
+);
+for (const section of sections) await doc(section);
+await writeFile(join(out, ".nojekyll"), "");
+await writeFile(
+  join(out, "robots.txt"),
+  "User-agent: *\nAllow: /\nSitemap: " + absolute("sitemap.xml") + "\n",
+);
+const paths = ["", ...sections.map((s) => docPath(s.slug))];
+await writeFile(
+  join(out, "sitemap.xml"),
+  '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    paths
+      .map((path) => "<url><loc>" + escape(absolute(path)) + "</loc></url>")
+      .join("") +
+    "</urlset>",
+);
+console.log(
+  "Mate: generated " +
+    paths.length +
+    " pages at " +
+    base +
+    " (static HTML/CSS, no dependencies).",
+);

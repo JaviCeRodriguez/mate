@@ -3,13 +3,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'web/**'
-      - 'docs/**'
-      - 'screenshots/**'
-      - 'ROADMAP.md'
-      - 'SECURITY.md'
-      - 'CONTRIBUTING.md'
-      - '.github/workflows/pages.yml'
+      - "web/**"
+      - "docs/**"
+      - "screenshots/**"
+      - "ROADMAP.md"
+      - "SECURITY.md"
+      - "CONTRIBUTING.md"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
       - name: Build and verify website
         run: |
           npm --prefix web run build

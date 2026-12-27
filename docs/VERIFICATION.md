@@ -5,3 +5,5 @@
 Browser Playwright smoke tests: 2 passing (fixture file create/edit/save/reopen/delete; agent unavailable in browser and screenshot). Production npm audit: 0 known vulnerabilities. Preview is a fixture and not an authenticated native provider turn.
 
 Windows Tauri optimized release compilation succeeded (no bundle/signing). After lazy-loading CodeMirror, Vite output initial JS 251.79 kB / gzip 77.99 kB, editor JS 528.26 kB / gzip 184.97 kB fetched only upon first file open. These are production output sizes, not real startup/RSS or keystroke results. Browser tests repeated and passed after code splitting.
+
+Native Windows smoke: release mate.exe 9.16 MiB (unsigned binary, no installer), process alive after four seconds with main window title Mate - Workspace; closed only this smoke process. Core process working set sampled 35.59 MiB; excludes WebView children and is not an idle total-RSS benchmark. No GUI-native file-picker or real inference E2E performed; filesystem core and browser fixture editor tested separately. CI cross-platform is pending until runner results confirm.

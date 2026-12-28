@@ -39,6 +39,7 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [ ] Git diffs/staging, isolated worktrees, selectable terminal, language servers.
 - [ ] Complete keyboard-only workflows and accessible explorer navigation, expansion limits/virtualized explorer, configurable locale and UI. Initial tab and search shortcuts are present.
 - [ ] Signed installers and safe update/undo workflows.
+- [x] Local Windows Sandbox and Ubuntu Docker installer QA entry points, plus desktop PR skill and macOS post-build smoke coverage in manual workflows. Native Sandbox, Docker and macOS runner results still require execution before claiming platform validation.
 - [ ] User-defined themes with constrained semantic token overrides and contrast validation, based on the [shared design system](design-system/README.md).
 
 ## M3 – Own models, CLI first

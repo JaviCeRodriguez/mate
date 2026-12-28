@@ -14,6 +14,8 @@
     "format:check": "prettier --check src tests *.ts",
     "check:desktop": "npm run format:check && npm test && npm run build && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo test --locked --manifest-path src-tauri/Cargo.toml",
     "check:desktop:full": "npm run check:desktop && npm run test:e2e && npm run tauri build -- --no-bundle",
+    "qa:win-installer": "pwsh -NoProfile -File scripts/local-qa/test-win-installer.ps1",
+    "qa:linux-bundle": "pwsh -NoProfile -File scripts/local-qa/test-linux-bundle.ps1",
     "preflight:local": "node scripts/preflight-local.mjs",
     "check:web": "npm --prefix web run build && npm --prefix web test"
   },

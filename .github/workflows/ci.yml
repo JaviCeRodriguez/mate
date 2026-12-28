@@ -1,6 +1,16 @@
 name: CI
 on:
   workflow_dispatch:
+    inputs:
+      macos_arch:
+        description: 'macOS architecture to check'
+        required: true
+        default: both
+        type: choice
+        options:
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+          - both
 permissions:
   contents: read
 jobs:
@@ -8,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-22.04]
+        os: ${{ fromJSON(inputs.macos_arch == 'aarch64-apple-darwin' && '["windows-latest","macos-latest","ubuntu-22.04"]' || inputs.macos_arch == 'x86_64-apple-darwin' && '["windows-latest","macos-15-intel","ubuntu-22.04"]' || '["windows-latest","macos-latest","macos-15-intel","ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

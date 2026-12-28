@@ -123,6 +123,9 @@ function App() {
   const [deleteMode, setDeleteMode] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<
+    "general" | "appearance" | "agents" | "layout"
+  >("general");
   const [mobilePane, setMobilePane] = useState<"agent" | "editor">("agent");
   const [sidebar, setSidebar] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(() =>
@@ -791,27 +794,6 @@ function App() {
           <span className="local">
             <i /> Local-first
           </span>
-          <label className="theme-picker">
-            <Palette size={14} aria-hidden="true" />
-            <select
-              aria-label="Appearance"
-              value={appearance.preference}
-              onChange={(event) =>
-                appearance.setPreference(normalizeTheme(event.target.value))
-              }
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-          <button
-            className="icon-button"
-            aria-label="Settings"
-            onClick={() => setShowSettings(true)}
-          >
-            <Settings2 size={17} />
-          </button>
         </div>
       </header>
       {!native && (
@@ -897,6 +879,15 @@ function App() {
               )}
             </div>
             <div className="sidebar-bottom">
+              <button
+                className="sidebar-settings"
+                onClick={() => {
+                  setSettingsSection("general");
+                  setShowSettings(true);
+                }}
+              >
+                <Settings2 size={16} /> Settings
+              </button>
               <div className="argentina">
                 <span className="flag" /> Made in Argentina <b>🧉</b>
               </div>
@@ -1688,31 +1679,137 @@ function App() {
         </Modal>
       )}
       {showSettings && (
-        <Modal title="Agent providers" onClose={() => setShowSettings(false)}>
-          <p>
-            Authentication stays inside the official provider tools. Mate never
-            reads or stores your account tokens.
-          </p>
-          {providers.map((p) => (
-            <div className="provider-setting" key={p.id}>
-              <b>{providerNames[p.id]}</b>
-              <span>
-                {p.installed ? "Detected" : "Not installed"} ·{" "}
-                {p.id === "claude"
-                  ? "Official native PTY"
-                  : p.runnable
-                    ? "Local app-server"
-                    : "Install official CLI"}
-              </span>
+        <Modal
+          title="Settings"
+          className="settings-dialog"
+          onClose={() => setShowSettings(false)}
+        >
+          <div className="settings-layout">
+            <nav className="settings-nav" aria-label="Settings sections">
+              {(
+                [
+                  ["general", "General"],
+                  ["appearance", "Appearance"],
+                  ["agents", "Agents"],
+                  ["layout", "Layout"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  className={settingsSection === id ? "active" : ""}
+                  aria-current={settingsSection === id ? "page" : undefined}
+                  onClick={() => setSettingsSection(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <div className="settings-content">
+              <div className="settings-breadcrumb">
+                Settings / {settingsSection}
+              </div>
+              {settingsSection === "general" && (
+                <>
+                  <h3>General</h3>
+                  <div className="settings-card">
+                    <strong>Sessions by project</strong>
+                    <p>
+                      Start with a project and a task. Sessions remain available
+                      in the sidebar across projects.
+                    </p>
+                  </div>
+                  <div className="settings-card">
+                    <strong>Review before changes</strong>
+                    <p>
+                      New Codex sessions start read-only. Workspace write
+                      requires an explicit choice in the composer; provider
+                      actions still ask for approval.
+                    </p>
+                  </div>
+                </>
+              )}
+              {settingsSection === "appearance" && (
+                <>
+                  <h3>Appearance</h3>
+                  <div className="settings-card settings-row">
+                    <div>
+                      <strong>Theme</strong>
+                      <p>Choose a look for this device.</p>
+                    </div>
+                    <label className="theme-picker">
+                      <Palette size={14} aria-hidden="true" />
+                      <select
+                        aria-label="Appearance"
+                        value={appearance.preference}
+                        onChange={(event) =>
+                          appearance.setPreference(
+                            normalizeTheme(event.target.value),
+                          )
+                        }
+                      >
+                        <option value="system">System</option>
+                        <option value="light">Light</option>
+                        <option value="dark">Dark</option>
+                      </select>
+                    </label>
+                  </div>
+                </>
+              )}
+              {settingsSection === "agents" && (
+                <>
+                  <h3>Agents</h3>
+                  <p>
+                    Authentication stays inside official provider tools. Mate
+                    does not read or store account tokens.
+                  </p>
+                  {providers.map((p) => (
+                    <div className="settings-card settings-row" key={p.id}>
+                      <strong>{providerNames[p.id]}</strong>
+                      <span>
+                        {p.installed ? "Detected" : "Not installed"} ·{" "}
+                        {p.id === "claude"
+                          ? "Official native PTY"
+                          : p.runnable
+                            ? "Local app-server"
+                            : "Install official CLI"}
+                      </span>
+                    </div>
+                  ))}
+                  <button className="secondary" onClick={detect}>
+                    <RefreshCw size={14} /> Recheck installed CLIs
+                  </button>
+                </>
+              )}
+              {settingsSection === "layout" && (
+                <>
+                  <h3>Layout</h3>
+                  <div className="settings-card">
+                    <strong>Adjust panels</strong>
+                    <p>
+                      Drag the separators between sessions, conversation and
+                      editor, or use the arrow keys while a separator is
+                      focused.
+                    </p>
+                    <p>
+                      Sessions: {Math.round(sidebarWidth)} px · Editor:{" "}
+                      {Math.round(editorWidth)} px · Explorer:{" "}
+                      {Math.round(explorerHeight)} px
+                    </p>
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        setSidebarWidth(226);
+                        setEditorWidth(620);
+                        setExplorerHeight(185);
+                      }}
+                    >
+                      Reset panel sizes
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
-          ))}
-          <div className="provider-setting">
-            <b>Own models</b>
-            <span>Ollama CLI / ACP · Roadmap</span>
           </div>
-          <button className="secondary" onClick={detect}>
-            <RefreshCw size={14} /> Recheck installed CLIs
-          </button>
         </Modal>
       )}
       {renameSession && selectedSessionInfo && (
@@ -1756,10 +1853,12 @@ function Modal({
   title,
   onClose,
   children,
+  className = "",
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -1767,7 +1866,7 @@ function Modal({
     return () => ref.current?.close();
   }, []);
   return (
-    <dialog ref={ref} onCancel={onClose} className="modal">
+    <dialog ref={ref} onCancel={onClose} className={`modal ${className}`}>
       <h2>{title}</h2>
       {children}
       <button

@@ -18,3 +18,10 @@ Report the OS, Mate branch/commit, which steps passed, and any visible error. Th
 3. On a disposable session, rename the title, change its status among **In progress**, **Waiting for you**, and **Completed**, archive it, search under **Archived sessions**, then restore it. No extra model turn should run for these metadata changes.
 4. Drag the separators beside Sessions and the editor, and above the file tabs. Use arrow keys while each separator has focus. Close and reopen the app to check that widths and explorer height persist.
 5. The provider control can open Claude Code's separate terminal when its official CLI is installed. It does not transfer the Codex conversation. Read-only and workspace-write still require Mate's one-off native approvals; full access is not available in this increment.
+
+## Settings surface increment
+
+1. Open **Settings** at the bottom of the sessions sidebar. Visit General, Appearance, Agents, and Layout with mouse and keyboard. Escape and the close button should dismiss the dialog.
+2. Change Appearance to Light, Dark, then System. Confirm each changes the app immediately and the final preference survives restart.
+3. Agents should report installed CLIs without opening account or token files. **Recheck installed CLIs** should refresh detection without starting a model turn.
+4. Resize the three panels, then choose **Reset panel sizes** in Layout. Confirm the dimensions return to their starting values and persist after restart.

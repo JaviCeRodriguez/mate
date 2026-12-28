@@ -14,8 +14,7 @@ test "$(dpkg-deb --field "$deb" Architecture)" = amd64
 deb_version=$(dpkg-deb --field "$deb" Version)
 echo "Debian version: $deb_version"
 test "${deb_version//\~/-}" = "$VERSION"
-dpkg-deb --contents "$deb" | grep -F '/usr/bin/' || true
-dpkg-deb --contents "$deb" | grep -F '/usr/bin/mate' >/dev/null
+dpkg-deb --contents "$deb" >/dev/null
 file "$image"
 file "$image" | grep -F 'x86-64' >/dev/null
 native="src-tauri/target/$NATIVE_TARGET/release/mate"

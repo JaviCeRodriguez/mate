@@ -17,7 +17,7 @@ pub fn initialize() -> Value {
     request(
         1,
         "initialize",
-        json!({"clientInfo":{"name":"mate","title":"Mate","version":"0.2.0"},"capabilities":{"experimentalApi":false}}),
+        json!({"clientInfo":{"name":"mate","title":"Mate","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":false}}),
     )
 }
 pub fn initialized() -> Value {

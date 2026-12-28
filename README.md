@@ -19,6 +19,10 @@ A fast, open-source desktop IDE with agent sessions and manual file editing in o
 - Local workspace thread registry stores IDs, titles and paths, not conversation transcripts. Recent history hydrates from the CLI when sending the next turn. Provider may transmit prompts/context externally and persist its own session.
 - Mock/replay and passive isolated handshake tested; one authorized authenticated Codex read-only backend turn passed using the official CLI subscription login, without a separate API key. Live GUI approvals, authenticated resume, Claude and additional platforms remain to be verified.
 
+## Desktop downloads
+
+[GitHub prereleases](https://github.com/JaviCeRodriguez/mate/releases) contain installers when explicitly published by the maintainer. Windows x64 NSIS and separate macOS Apple Silicon / Intel DMGs are planned for this first alpha. Early packages are unsigned on Windows and ad-hoc signed but unnotarized on macOS; platform security may block them. See [installation and manual release process](docs/RELEASING.md). Linux is source-only for now.
+
 ## Develop
 
 Install Node.js 22+ and Rust stable. Follow [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (WebView2 + MSVC on Windows; Xcode Command Line Tools on macOS; WebKitGTK and native libraries on Linux).
@@ -40,6 +44,10 @@ Use official vendor installation and login (e.g. `codex login` / `claude auth lo
 ## Argentina 🇦🇷
 
 Mate nace en Argentina: un espacio liviano para programar con tus agentes y editar archivos a mano. Código abierto, sin servidores propios ni telemetría por defecto. ¡Sumate!
+
+## Checks without publishing
+
+Run npm run check:desktop on the current OS for formatting, frontend tests/build, and locked Rust tests. npm run check:desktop:full additionally runs the fixture E2E and native build without packaging (install Chromium first). npm run check:web builds and tests only the website. GitHub desktop CI triggers only for desktop-relevant files or manual dispatch; docs and web-only changes do not use desktop runners. Set repository variable MATE_DESKTOP_CI_AUTORUN=false to pause automatic desktop jobs; manual CI remains available. The prerelease workflow is manual-only.
 
 ## License
 

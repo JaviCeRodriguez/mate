@@ -17,3 +17,8 @@ Native Windows smoke: release mate.exe 9.16 MiB (unsigned binary, no installer),
 ## Authorized live Codex backend smoke (2026-12-27)
 
 - PASSED: one read-only authenticated turn using the actual Mate Rust backend and installed official Codex CLI, with subscription sign-in and no separate API key. Isolated synthetic workspace; seven streamed delta events; expected sentinel MATE-OK-2026 returned, turn completed and session metadata persisted. No account details or credentials recorded. This is a backend integration smoke, not a native GUI click-through. Live approval, authenticated resume, Claude Code and additional native platform flows remain unverified. No additional inference run was performed.
+
+
+## Release preparation - 0.2.0-alpha.1
+
+- M1 CI: Windows passed; macOS ARM/Intel and Linux failed compile because command-group kill_on_drop is Windows-only ([run](https://github.com/JaviCeRodriguez/mate/actions/runs/52191007219)). Corrected under platform cfg; Unix retains explicit process-group kill/reap in Wire::drop. Native release matrix rerun required before publication. Manual release pipeline added; no automatic packaging on push/tag.

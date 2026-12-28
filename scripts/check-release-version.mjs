@@ -1,0 +1,15 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const v = process.argv[2];
+assert.match(v, /^\d+\.\d+\.\d+-alpha\.\d+$/);
+const json = (p) => JSON.parse(readFileSync(p, "utf8"));
+const text = (p) => readFileSync(p, "utf8");
+assert.equal(json("package.json").version, v);
+const lock = json("package-lock.json");
+assert.equal(lock.version, v);
+assert.equal(lock.packages[""].version, v);
+assert.equal(json("src-tauri/tauri.conf.json").version, v);
+assert.equal(text("src-tauri/Cargo.toml").match(/^version = "([^"]+)"/m)?.[1], v);
+assert.equal(text("src-tauri/Cargo.lock").match(/name = "mate"\r?\nversion = "([^"]+)"/)?.[1], v);
+assert(text("src/main.tsx").includes("Mate " + v));
+console.log("Synchronized prerelease version:", v);

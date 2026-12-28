@@ -948,7 +948,7 @@ function App() {
         </span>
         <span>
           {buffer ? (dirty ? "Unsaved" : "Saved") : "UTF-8"}{" "}
-          <span className="status-divider" /> Mate 0.2 alpha
+          <span className="status-divider" /> Mate 0.2.0-alpha.1
         </span>
       </footer>
       {createMode && (

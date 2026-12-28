@@ -21,6 +21,8 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [ ] Validate authenticated Claude flow on a consenting account (CLI absent on tested machine) and native Codex GUI turn, live approvals and authenticated resume.
 - [ ] Native app-server approvals across actual provider versions and full thread paging, read-only resume history hydration before turn, multiple concurrent workspace sessions, OS force-kill cleanup and process/version compatibility testing.
 
+- [ ] First on-demand alpha GitHub prerelease: Windows x64 installer and separate macOS Apple Silicon / Intel DMGs with verified checksums. Signed/notarized production releases remain future work.
+
 ## M2 – Full IDE
 - [ ] Tabs, rename/move/directories, search, file watchers, external-change conflicts and atomic save.
 - [ ] Git diffs/staging, isolated worktrees, selectable terminal, language servers.

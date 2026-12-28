@@ -24,9 +24,29 @@ pub struct Provider {
     pub runnable: bool,
 }
 pub fn find_executable(name: &str) -> Option<PathBuf> {
-    env::var_os("PATH")
+    let directories = env::var_os("PATH")
         .into_iter()
         .flat_map(|p| env::split_paths(&p).collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+    // Finder and desktop launchers do not necessarily inherit shell PATH.
+    // Use conventional install locations without evaluating user shell code.
+    #[cfg(not(windows))]
+    let directories = {
+        let mut directories = directories;
+        directories.extend([
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+        ]);
+        if let Some(home) = env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+        {
+            directories.extend([home.join(".local/bin"), home.join(".npm-global/bin")]);
+        }
+        directories
+    };
+    directories
+        .into_iter()
         .filter(|d| d.is_absolute())
         .find_map(|dir| {
             #[cfg(windows)]
@@ -189,9 +209,12 @@ impl Wire {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
-        let mut child = command
-            .group()
-            .kill_on_drop(true)
+        // Windows Job Objects support kill-on-drop. Unix process groups
+        // are killed and reaped explicitly by Wire::drop and error paths.
+        let mut group = command.group();
+        #[cfg(windows)]
+        group.kill_on_drop(true);
+        let mut child = group
             .spawn()
             .map_err(|_| "Could not start Codex app-server")?;
         let Some(mut stdin) = child.inner().stdin.take() else {

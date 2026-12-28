@@ -1,6 +1,6 @@
 {
   "name": "mate-ide",
-  "version": "0.2.0-alpha",
+  "version": "0.2.0-alpha.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,10 @@
     "test": "vitest run src",
     "test:e2e": "playwright test",
     "format": "prettier --write src tests *.ts",
-    "format:check": "prettier --check src tests *.ts"
+    "format:check": "prettier --check src tests *.ts",
+    "check:desktop": "npm run format:check && npm test && npm run build && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "check:desktop:full": "npm run check:desktop && npm run test:e2e && npm run tauri build -- --no-bundle",
+    "check:web": "npm --prefix web run build && npm --prefix web test"
   },
   "dependencies": {
     "@codemirror/commands": "^6.8.0",

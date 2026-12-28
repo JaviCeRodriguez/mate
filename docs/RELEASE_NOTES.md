@@ -1,4 +1,4 @@
-## Mate desktop alpha - 0.2.0-alpha.3
+## Mate desktop alpha - 0.2.0-alpha.4
 
 **Early public evaluation build, not production-ready.** Independently developed in Argentina, MIT-licensed. Use a disposable project first.
 
@@ -9,6 +9,8 @@
 - Linux x64: AppImage for distributions compatible with the Ubuntu 22.04 glibc baseline, and a `.deb` for Debian-based distributions. The packages are unsigned; Linux GUI behavior still needs real-user validation. No auto-update or bundled proprietary CLI.
 
 Verify the downloaded file against SHA256SUMS.txt. Checksums detect corruption, but do not substitute for platform signing or prove publisher identity. See [installation and release process](https://github.com/JaviCeRodriguez/mate/blob/main/docs/RELEASING.md).
+
+The production dependency audit reports two low-severity KaTeX advisories through Mermaid; no moderate, high or critical advisory was reported during release preparation.
 
 ### What's here
 

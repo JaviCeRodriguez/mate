@@ -1,19 +1,20 @@
-# Proactive local bots: research and proposed roadmap
+# Proactive local bots: Mate's future direction
 
-Status: research only, not implemented. Reviewed 2026-12-27. This document records observations from Focus and Orca public product documentation, followed by proposed requirements for Mate. The source products' behavior is not a claim about Mate. M4 remains future work; no bot, schedule, connector or background agent has been enabled.
+Status: planned for M4, not implemented. This page describes what Mate could build within its local-first Agent IDE. No bot, schedule, connector or background agent is available today. The stages below are acceptance gates, not a release promise.
 
-## Focus: patterns worth borrowing, not defaults to copy
+## A bot with a job and a boundary
 
-- **A specific job rather than a general assistant.** A bot is configured with a role, a chosen model, project access and any connected apps (including MCP). It can accept an immediate task or a scheduled routine. Focus recommends clear, verifiable requests and several specialized bots over one overloaded context. See [Focus 101](https://tryfocus.dev/guides/focus-101).
-- **Templates reduce setup friction.** The [Focus catalog](https://tryfocus.dev/bots) listed 23 installable bots or teams on the review date. Relevant examples include PR review, daily engineering reporting, release-note preparation, QA walkthroughs, production monitoring and a Builder/Reviewer/Tester team. The catalog is evidence of useful job shapes, not of a permission policy. Mate should not inherit any template's ability to restart, publish, merge or change production.
-- **The scheduler belongs to the host, not the model.** Focus documents daily, selected-weekday, one-shot and interval runs in the user's timezone, with limits/end times for group routines. A quiet successful check stays in history without interrupting the user; three consecutive failures pause the routine until addressed. See [Routines](https://tryfocus.dev/guides/routines).
-- **Activity is a control surface.** Focus places completed, running and upcoming jobs in one timeline with filters, timing, history and task identifiers; it previews browser-resource collisions and lets users move routine times. See [Activity](https://tryfocus.dev/activity).
-- **Handoffs are explicit, attributable and bounded.** Focus shows specialist roles passing work via mentions within one space, preserving the original task thread and visible outcomes. Pending decisions surface in an inbox or activity panel; six consecutive bot messages without the user stop the chain. The product's deployment examples are not the proposed behavior for Mate. See [Bot handoffs](https://tryfocus.dev/guides/bot-handoffs).
-- **Separate tasks and durable context.** Focus gives distinct topics their own contexts, preserving bot role and memory; the model can summarize durable preferences and decisions, and the user can disable automatic note-taking. The model can be selected per bot. Smaller contexts and bounded parallel work reduce needless usage. See [Context and credits](https://tryfocus.dev/guides/context-and-credits).
+Mate could let you define a local bot for a specific project and purpose: a daily engineering digest, a review of a supplied diff, or a test-only QA check. You would choose its role, installed provider, workspace, inputs, limits and whether a routine may run. New or imported routines would stay paused until you enable them. Each task would have its own visible context and result.
 
-## Orca: scope and the security lessons
+## Routines you choose, activity you can inspect
 
-[Orca's bots quickstart](https://orca.dev/docs/bots) describes jobs started from chat, schedules or connected events, with bots residing on a chosen machine. Code workers use separate Git worktrees and results are reviewed. Imported or template routines start paused; pending decisions remain visible. [Orca's security guide](https://orca.dev/docs/bots/security) distinguishes enforced limits from model instructions, explains connector reach and notes that default chat permission can be full access. It also identifies the risk of external content trying to steer an agent. Mate should keep the useful control model while adopting stricter defaults and explicit local-only execution.
+A local scheduler could run a chosen check at a set time or, later, after an allowlisted event. An activity view would show the next run, skipped runs, findings, errors, approvals and the reason a routine stopped. Quiet checks could remain in history without interrupting you. Pause, cancel and disable controls would be available from the same place.
+
+## Reviewable work in the Agent IDE
+
+Read-only findings would come first. Code tasks that need to run tests could use an isolated Git worktree; proposed patches would wait for your review before touching your active checkout. Specialist roles such as Builder, Reviewer and Tester could pass a task along with its scope and evidence, without gaining each other's permissions. Any connector or external event would need its own explicit scope. Mate would record which project, commit, routine and provider produced a result so you can trace it back.
+
+Focus's [bots and routines](https://tryfocus.dev/guides/focus-101) and Orca's [local bots](https://orca.dev/docs/bots) are inspirations for exploring these possibilities. Mate's design and permission decisions are its own; the capabilities described here remain proposals.
 
 ## Mate proposal: stages and acceptance gates
 

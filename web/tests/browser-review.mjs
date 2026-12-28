@@ -38,6 +38,7 @@ try {
       ["", "landing"],
       ["docs/getting-started/", "docs"],
       ["docs/roadmap/", "roadmap"],
+      ["docs/proactive-bots/", "proactive-bots"],
       ["docs/architecture/", "architecture"],
     ]) {
       const response = await page.goto(new URL(route, origin).href);
@@ -83,6 +84,11 @@ try {
         await page.locator(".mermaid-source summary").click();
         assert.ok(await page.locator(".mermaid-source pre").isVisible());
         await page.locator(".mermaid-source summary").click();
+      }
+      if (key === "proactive-bots") {
+        assert.equal(await page.locator("h1").innerText(), "Future proactive bots");
+        assert.match(await page.locator("main").innerText(), /A bot with a job and a boundary/);
+        assert.match(await page.locator("main").innerText(), /planned for M4, not implemented/);
       }
       await page.screenshot({
         path: resolve(target, name + "-" + key + ".png"),

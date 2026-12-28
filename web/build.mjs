@@ -121,9 +121,9 @@ const sections = [
   },
   {
     slug: "proactive-bots",
-    title: "Proactive bots research",
+    title: "Future proactive bots",
     group: "Project",
-    desc: "Research only: planned local opt-in proactivity and safeguards.",
+    desc: "Mate's planned local routines, roles and review controls.",
     source: "docs/PROACTIVE-BOTS-RESEARCH.md",
   },
   {
@@ -319,7 +319,7 @@ function home() {
           "</span></li>",
       )
       .join("") +
-    '</ol><article class="bot-panel"><span class="future-label">Future exploration</span><h3>Agents that know when to help.</h3><p>Inspired by proactive bots, Mate may one day run opt-in local checks on schedules or events. You decide their scope. Suggestions first, human review for changes, clear pause and stop controls.</p><div class="bot-flow"><div class="bot-flow-row">' +
+    '</ol><article class="bot-panel"><span class="future-label">Future exploration</span><h3>Agents that know when to help.</h3><p>Mate could offer local bots with defined roles and routines you choose to enable. See each task\'s scope and activity, review suggestions and proposed changes, and pause or stop a routine at any time. This is planned for M4.</p><div class="bot-flow"><div class="bot-flow-row">' +
     icon("calendar") +
     '<span>Scheduled task or local event</span><span>Opt in</span></div><div class="bot-flow-row">' +
     icon("activity") +
@@ -327,7 +327,7 @@ function home() {
     icon("shield") +
     '<span>Approve a proposed change</span><span>Human review</span></div></div><a class="inline-link" href="' +
     url("docs/proactive-bots/") +
-    '">Read the research ' +
+    '">Explore the plan ' +
     icon("arrow") +
     '</a></article></div></section><section class="cta"><div><h2>Make this Agent IDE yours.</h2><p>Read the code, try the alpha in a disposable workspace, or help shape the roadmap. MIT licensed, made in Argentina.</p></div><div class="actions">' +
     button(url("docs/getting-started/"), "Get started") +

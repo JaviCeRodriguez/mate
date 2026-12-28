@@ -29,4 +29,4 @@ Markdown ```mermaid fences are rendered as accessible static SVG images with an 
 
 ## Design system
 
-The build copies the canonical icon and CSS tokens from ../design-system/. The site and native workspace expose a local system/light/dark preference; no external fonts or tracking. See [design system](../design-system/README.md) and [proactive bots research](../docs/PROACTIVE-BOTS-RESEARCH.md), both readable in the generated docs.
+The build copies the canonical icon and CSS tokens from ../design-system/. The site and native workspace expose a local system/light/dark preference; no external fonts or tracking. See [design system](../design-system/README.md) and [Mate's future proactive bots plan](../docs/PROACTIVE-BOTS-RESEARCH.md), both readable in the generated docs.

@@ -36,10 +36,9 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [ ] Native auth only; no third-party OAuth/credential intermediation.
 
 ## M4 – Proactive local bots (future, not implemented)
+- [ ] Explore defined roles and voluntary local routines within the Agent IDE; keep each project's scope and provider visible before enablement.
 - [ ] Explicit opt-in per bot, user-defined schedule/event triggers, budgets and concurrency limits.
 - [ ] Default read-only suggestions, isolated Git worktree per worker, allowlisted projects/connectors; external content is untrusted input.
 - [ ] Human approval for side effects, transparent activity log with scope/results/errors, pause and kill switches; no unsolicited external action.
 - [ ] Local execution and official CLI or ACP adapters only; no shared remote credentials, direct inference API or implicit privilege escalation.
-- [ ] Review and validate against [Orca bots](https://orca.dev/docs/bots), [automations](https://orca.dev/docs/cli/automations) and [security](https://orca.dev/docs/bots/security). Do not inherit unsafe defaults.
-
-- [ ] Evaluate the staged [Focus and Orca proactive-bot research](docs/PROACTIVE-BOTS-RESEARCH.md) (P0-P3) before implementation; all scheduled execution remains opt-in, local-first and read-only by default.
+- [ ] Validate the staged [Mate proactive bots plan](docs/PROACTIVE-BOTS-RESEARCH.md) (P0-P3) before implementation, including file/process boundaries, mock cancellation and scope enforcement. Focus and Orca are product inspirations, not Mate behavior or permission defaults.

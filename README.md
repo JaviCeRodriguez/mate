@@ -1,14 +1,16 @@
 # Mate 🧉
 
-**An independent, local-first coding workspace made in Argentina.**
+**An independent, local-first Agent IDE made in Argentina.**
 
-A fast, open-source desktop IDE with agent sessions and manual file editing in one window. Inspired by Orca and T3 Code, independently implemented and branded.
+An open-source Agent IDE for developing with coding agents, managing sessions and manually editing workspace files in one desktop window. Mate is not yet a full traditional IDE. Inspired by Orca and T3 Code, independently implemented and branded.
 
 > **0.2 alpha** – Windows release compilation verified. M1 authenticated read-only Codex backend smoke passed; full native GUI and Claude integration tests remain pending. macOS ARM/Intel and Linux passed M0 CI; new M1 CI must pass before cross-platform verification. See [roadmap](ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [verification](docs/VERIFICATION.md).
 
 [Website](https://mate-ide.vercel.app/) · [Documentation](https://mate-ide.vercel.app/docs/) · [GitHub Pages mirror](https://javicerodriguez.github.io/mate/)
 
 ![Mate UI preview using a sample workspace](screenshots/mate-workspace.png)
+
+The main branch shares the [Mate design system](design-system/README.md) between IDE and website, including original icon and local system/light/dark themes. The refreshed preview represents unreleased main-branch UI, not the already-tagged prerelease. [Proactive bots research](docs/PROACTIVE-BOTS-RESEARCH.md) is future planning only.
 
 ## Features in this foundation
 

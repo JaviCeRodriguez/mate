@@ -28,6 +28,7 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [ ] Git diffs/staging, isolated worktrees, selectable terminal, language servers.
 - [ ] Keyboard-only workflows, expansion limits/virtualized explorer, configurable locale and UI.
 - [ ] Signed installers and safe update/undo workflows.
+- [ ] User-defined themes with constrained semantic token overrides and contrast validation, based on the [shared design system](design-system/README.md).
 
 ## M3 – Own models, CLI first
 - [ ] Internal provider interface and ACP; locally installed compatible agents and Ollama CLI; no mandatory REST inference or API keys.
@@ -40,3 +41,5 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [ ] Human approval for side effects, transparent activity log with scope/results/errors, pause and kill switches; no unsolicited external action.
 - [ ] Local execution and official CLI or ACP adapters only; no shared remote credentials, direct inference API or implicit privilege escalation.
 - [ ] Review and validate against [Orca bots](https://orca.dev/docs/bots), [automations](https://orca.dev/docs/cli/automations) and [security](https://orca.dev/docs/bots/security). Do not inherit unsafe defaults.
+
+- [ ] Evaluate the staged [Focus and Orca proactive-bot research](docs/PROACTIVE-BOTS-RESEARCH.md) (P0-P3) before implementation; all scheduled execution remains opt-in, local-first and read-only by default.

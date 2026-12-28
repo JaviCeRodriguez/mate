@@ -1,3 +1,28 @@
+// Match the IDE theme contract. Absent or invalid means system.
+const themeChoice = document.getElementById("theme-choice");
+const themes = new Set(["system", "light", "dark"]);
+let preference = "system";
+try {
+  const saved = localStorage.getItem("mate-theme");
+  if (themes.has(saved)) preference = saved;
+} catch {}
+function applyTheme(value) {
+  if (!themes.has(value)) value = "system";
+  if (value === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = value;
+  if (themeChoice) themeChoice.value = value;
+}
+applyTheme(preference);
+themeChoice?.addEventListener("change", () => {
+  const value = themeChoice.value;
+  if (!themes.has(value)) return;
+  applyTheme(value);
+  try { localStorage.setItem("mate-theme", value); } catch {}
+});
+window.addEventListener("storage", (event) => {
+  if (event.key === "mate-theme") applyTheme(event.newValue);
+});
+
 // Motion is decorative; content stays visible with JavaScript disabled or reduced motion.
 if (
   !matchMedia("(prefers-reduced-motion: reduce)").matches &&

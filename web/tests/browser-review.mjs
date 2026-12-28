@@ -118,6 +118,33 @@ try {
     }
     await page.close();
   }
+  for (const preference of ["light", "dark"]) {
+    for (const [name, viewport] of [["desktop", {width:1440,height:1000}], ["mobile", {width:390,height:844}]]) {
+      const page = await browser.newPage({ viewport, colorScheme: preference, reducedMotion: "reduce" });
+      await page.goto(origin);
+      assert.equal(await page.locator("#theme-choice").inputValue(), "system");
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), preference);
+      const alternate = preference === "light" ? "dark" : "light";
+      await page.locator("#theme-choice").selectOption(alternate);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), alternate);
+      assert.equal(await page.evaluate(() => localStorage.getItem("mate-theme")), alternate);
+      await page.reload();
+      assert.equal(await page.locator("#theme-choice").inputValue(), alternate);
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), alternate);
+      await page.locator("#theme-choice").selectOption(preference);
+      const fixture = page.locator(".hero-fixture-" + preference);
+      await fixture.evaluate((el) => el.decode());
+      assert.ok(await fixture.isVisible());
+      await page.screenshot({path:resolve(target,name+"-"+preference+"-landing.png"),fullPage:true,animations:"disabled"});
+      await page.goto(new URL("docs/design-system/",origin).href);
+      assert.equal(await page.locator("#theme-choice").inputValue(), preference);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1));
+      await page.screenshot({path:resolve(target,name+"-"+preference+"-docs.png"),fullPage:true,animations:"disabled"});
+      await page.locator("#theme-choice").selectOption("system");
+      assert.equal(await page.evaluate(() => document.documentElement.hasAttribute("data-theme")), false);
+      await page.close();
+    }
+  }
   const motion = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
     reducedMotion: "no-preference",

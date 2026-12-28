@@ -1,13 +1,46 @@
 import { useEffect, useRef, useState } from "react";
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, type TerminalEvent } from "./api";
+import type { ResolvedTheme } from "./theme";
+
+function terminalTheme(): ITheme {
+  // xterm needs concrete CSS colors (not custom-property expressions).
+  const styles = getComputedStyle(document.documentElement);
+  const color = (role: string) =>
+    styles.getPropertyValue("--mate-" + role).trim();
+  return {
+    background: color("surface"),
+    foreground: color("text"),
+    cursor: color("accent"),
+    cursorAccent: color("surface"),
+    selectionBackground: color("selection"),
+    black: color("deep"),
+    red: color("danger"),
+    green: color("success"),
+    yellow: color("warning"),
+    blue: color("link"),
+    magenta: color("danger"),
+    cyan: color("link"),
+    white: color("text"),
+    brightBlack: color("muted"),
+    brightRed: color("danger"),
+    brightGreen: color("accent"),
+    brightYellow: color("warning"),
+    brightBlue: color("link"),
+    brightMagenta: color("danger"),
+    brightCyan: color("link"),
+    brightWhite: color("text"),
+  };
+}
 
 export function ClaudeTerminal({
   onActive,
+  theme,
 }: {
   onActive: (active: boolean) => void;
+  theme: ResolvedTheme;
 }) {
   const host = useRef<HTMLDivElement>(null),
     term = useRef<Terminal | null>(null),
@@ -25,15 +58,13 @@ export function ClaudeTerminal({
   useEffect(() => {
     if (!host.current) return;
     const t = new Terminal({
-      fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+      fontFamily: getComputedStyle(document.documentElement)
+        .getPropertyValue("--mate-mono")
+        .trim(),
       fontSize: 12,
       lineHeight: 1.25,
       scrollback: 2000,
-      theme: {
-        background: "#151d20",
-        foreground: "#dce8e3",
-        cursor: "#a1d5b4",
-      },
+      theme: terminalTheme(),
       allowProposedApi: false,
     });
     const f = new FitAddon();
@@ -117,6 +148,9 @@ export function ClaudeTerminal({
       fit.current = null;
     };
   }, []);
+  useEffect(() => {
+    if (term.current) term.current.options.theme = terminalTheme();
+  }, [theme]);
   const start = async () => {
     if (!ready || active) return;
     if (

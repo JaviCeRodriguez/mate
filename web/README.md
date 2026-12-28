@@ -26,3 +26,7 @@ Connect the existing GitHub repository and choose the web/ directory as the proj
 ## Mermaid diagrams
 
 Markdown ```mermaid fences are rendered as accessible static SVG images with an optional collapsed source disclosure. The site stays dependency-free at runtime and during production builds. After editing a Mermaid fence, run `npm --prefix web run diagrams` from the repository root (Node.js 22+, npm and internet access for the pinned Mermaid CLI 11.12.0; the renderer normally installs Chromium). To reuse local Chrome instead, set `PUPPETEER_SKIP_DOWNLOAD=true` and `PUPPETEER_EXECUTABLE_PATH` to its executable before running. Commit the generated `web/public/diagrams/<sha256>.svg`, and remove obsolete SVGs if a diagram was replaced. The build fails if the exact normalized source hash has no rendered asset, so stale Mermaid images cannot silently ship. Add Mermaid `accTitle:` and `accDescr:` entries to new diagrams for meaningful screen-reader descriptions.
+
+## Design system
+
+The build copies the canonical icon and CSS tokens from ../design-system/. The site and native workspace expose a local system/light/dark preference; no external fonts or tracking. See [design system](../design-system/README.md) and [proactive bots research](../docs/PROACTIVE-BOTS-RESEARCH.md), both readable in the generated docs.

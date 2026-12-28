@@ -17,8 +17,8 @@ async function walk(dir) {
 const files = (await walk(dist)).filter((file) => file.endsWith(".html"));
 assert.equal(
   files.length,
-  12,
-  "Expected landing plus eleven documentation routes",
+  14,
+  "Expected landing plus thirteen documentation routes",
 );
 let links = 0;
 for (const file of files) {
@@ -70,6 +70,12 @@ assert.ok(home.includes("Browser fixture"));
 assert.ok(home.includes("Future exploration"));
 assert.ok(home.includes("Open-source development alpha"));
 assert.ok((await stat(join(dist, "mate-workspace.png"))).size > 10000);
+assert.ok((await stat(join(dist, "mate-workspace-light.png"))).size > 10000);
+assert.match(home, /id="theme-choice"/);
+const tokens = await readFile(join(dist, "tokens.css"), "utf8");
+assert.match(tokens, /data-theme="light"/);
+assert.match(tokens, /data-theme="dark"/);
+assert.match(tokens, /prefers-color-scheme: dark/);
 await access(join(dist, ".nojekyll"));
 await access(join(dist, "sitemap.xml"));
 const architecture = await readFile(join(dist, "docs", "architecture", "index.html"), "utf8");

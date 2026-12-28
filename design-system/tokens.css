@@ -1,0 +1,93 @@
+/* Mate: the shared semantic contract. CSS custom properties only. */
+:root {
+  --mate-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mate-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  --mate-diagram-bg: #152223;
+  --mate-space-1: 4px;
+  --mate-space-2: 8px;
+  --mate-space-3: 12px;
+  --mate-space-4: 16px;
+  --mate-space-6: 24px;
+  --mate-space-8: 32px;
+  --mate-radius-sm: 6px;
+  --mate-radius-md: 12px;
+  --mate-radius-lg: 20px;
+  --mate-fast: 130ms;
+  --mate-normal: 250ms;
+  --mate-ease: cubic-bezier(.2,.7,.2,1);
+  --mate-type-body: 1rem;
+  --mate-type-caption: .8rem;
+  --mate-type-heading: clamp(2.2rem, 5vw, 4.2rem);
+}
+/* Light is the warm paper default, dark follows system preference when unspecified. */
+:root, :root[data-theme="light"] {
+  color-scheme: light;
+  --mate-bg: #faf7ee;
+  --mate-surface: #fffdf8;
+  --mate-raised: #eee9dd;
+  --mate-deep: #e9e3d5;
+  --mate-text: #242720;
+  --mate-muted: #62675c;
+  --mate-line: #d3d0c5;
+  --mate-accent: #246f48;
+  --mate-accent-ink: #ffffff;
+  --mate-accent-soft: #dcebd7;
+  --mate-link: #23668a;
+  --mate-info-soft: #dbeaf0;
+  --mate-danger: #a83238;
+  --mate-danger-soft: #f5dfe0;
+  --mate-warning: #805400;
+  --mate-warning-soft: #f5e8bf;
+  --mate-success: #246f48;
+  --mate-selection: #d4e9cf;
+  --mate-shadow: 0 18px 50px #2427201a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    color-scheme: dark;
+    --mate-bg: #181a17;
+    --mate-surface: #20231e;
+    --mate-raised: #2b3028;
+    --mate-deep: #121510;
+    --mate-text: #f0efe7;
+    --mate-muted: #b1b6a9;
+    --mate-line: #434b40;
+    --mate-accent: #99d39b;
+    --mate-accent-ink: #17251a;
+    --mate-accent-soft: #2d442e;
+    --mate-link: #9acde6;
+    --mate-info-soft: #293e45;
+    --mate-danger: #ffaaaa;
+    --mate-danger-soft: #492b30;
+    --mate-warning: #edd180;
+    --mate-warning-soft: #473e27;
+    --mate-success: #99d39b;
+    --mate-selection: #385541;
+    --mate-shadow: 0 18px 52px #00000055;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --mate-bg: #181a17;
+  --mate-surface: #20231e;
+  --mate-raised: #2b3028;
+  --mate-deep: #121510;
+  --mate-text: #f0efe7;
+  --mate-muted: #b1b6a9;
+  --mate-line: #434b40;
+  --mate-accent: #99d39b;
+  --mate-accent-ink: #17251a;
+  --mate-accent-soft: #2d442e;
+  --mate-link: #9acde6;
+  --mate-info-soft: #293e45;
+  --mate-danger: #ffaaaa;
+  --mate-danger-soft: #492b30;
+  --mate-warning: #edd180;
+  --mate-warning-soft: #473e27;
+  --mate-success: #99d39b;
+  --mate-selection: #385541;
+  --mate-shadow: 0 18px 52px #00000055;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --mate-fast: 0ms; --mate-normal: 0ms; }
+}

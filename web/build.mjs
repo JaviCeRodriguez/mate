@@ -113,6 +113,20 @@ const sections = [
     source: "ROADMAP.md",
   },
   {
+    slug: "design-system",
+    title: "Design system",
+    group: "Project",
+    desc: "Shared brand, colors, typography and local theme contract.",
+    source: "design-system/README.md",
+  },
+  {
+    slug: "proactive-bots",
+    title: "Proactive bots research",
+    group: "Project",
+    desc: "Research only: planned local opt-in proactivity and safeguards.",
+    source: "docs/PROACTIVE-BOTS-RESEARCH.md",
+  },
+  {
     slug: "contributing",
     title: "Contributing",
     group: "Project",
@@ -164,7 +178,7 @@ function header(current) {
     repo +
     '">' +
     icon("github") +
-    ' GitHub</a><details class="mobile-nav"><summary>Menu</summary><nav class="links" aria-label="Mobile">' +
+    ' GitHub</a><label class="theme-control"><span class="sr-only">Color theme</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></svg><select id="theme-choice" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><details class="mobile-nav"><summary>Menu</summary><nav class="links" aria-label="Mobile">' +
     links +
     '<a href="' +
     repo +
@@ -196,7 +210,7 @@ function render({ title, description, path, main, current }) {
     escape(title) +
     '</title><meta name="description" content="' +
     escape(description) +
-    '"><meta name="theme-color" content="#12191c"><link rel="icon" href="' +
+    '"><meta name="color-scheme" content="light dark"><script>(function(){try{var t=localStorage.getItem("mate-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}})();</script><link rel="icon" href="' +
     url("favicon.svg") +
     '" type="image/svg+xml"><link rel="canonical" href="' +
     escape(absolute(path)) +
@@ -209,7 +223,7 @@ function render({ title, description, path, main, current }) {
     '"><meta property="og:image" content="' +
     escape(absolute("mate-workspace.png")) +
     '"><meta property="og:image:alt" content="Mate browser fixture: workspace explorer, coding agent panel and manual code editor."><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="' +
-    url("styles.css") +
+    url("tokens.css") + '"><link rel="stylesheet" href="' + url("styles.css") +
     '"></head><body>' +
     header(current) +
     main +
@@ -255,16 +269,16 @@ function home() {
     ],
   ];
   return (
-    '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><h1>Your code.<br>Your <span>Mate.</span></h1><p>An open-source desktop IDE for writing code yourself and working with coding agents. Your tools, your workspace, on your machine.</p><div class="actions">' +
+    '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><img class="hero-mark" src="' + url("favicon.svg") + '" width="82" height="82" alt=""><h1>Good code.<br>Better <span>company.</span></h1><p>A local-first Agent IDE, made in Argentina. Develop with your coding agents, manage sessions and edit files manually. Your machine, your subscription, your call.</p><div class="actions">' +
     button(url("docs/getting-started/"), "Build from source") +
     button(repo, "View on GitHub", "secondary") +
     '</div></div><div class="hero-side"><div class="status"><i class="dot"></i> Open-source development alpha &middot; ' +
     escape(appVersion.replace("-alpha", " alpha")) +
-    '</div><p>Tauri + Rust core, native WebView, React and CodeMirror. Built to stay lean. No Mate-hosted backend.</p><div class="command"><span>$</span> npm run tauri dev</div></div></div><div class="studio"><div class="studio-bar"><span><i class="dot"></i><strong>Mate workspace</strong></span><span class="sample-label">Browser fixture · public preview</span></div><img src="' +
+    '</div><p>Tauri + Rust core, native WebView, React and CodeMirror. Built to stay lean. No Mate-hosted backend.</p><div class="command"><span>$</span> npm run tauri dev</div></div></div><div class="studio"><div class="studio-bar"><span><i class="dot"></i><strong>Mate workspace</strong></span><span class="sample-label">Browser fixture · public preview</span></div><img class="hero-fixture-dark" src="' + url("mate-workspace.png") + '" alt="Mate browser fixture in dark theme showing workspace and code editor" width="1440" height="900" decoding="async"><img class="hero-fixture-light" src="' +
+    url("mate-workspace-light.png") +
+    '" alt="Mate alpha browser fixture showing workspaces on the left, an agent session in the center, and file explorer plus TypeScript editor on the right." width="1440" height="900" fetchpriority="high" decoding="async"></div><div class="studio-caption"><span>Unreleased main-branch design, captured from the real browser fixture with sample files. Native Mate is required for filesystem and CLI access. The existing prerelease does not include this redesign.</span><span class="preview-links"><a href="' + url("mate-workspace-light.png") + '">Light preview</a><a href="' +
     url("mate-workspace.png") +
-    '" alt="Mate alpha browser fixture showing workspaces on the left, an agent session in the center, and file explorer plus TypeScript editor on the right." width="1440" height="900" fetchpriority="high" decoding="async"></div><div class="studio-caption"><span>Actual alpha UI with sample files. Native Mate is required for host filesystem and agent CLI access.</span><a href="' +
-    url("mate-workspace.png") +
-    '">Open full-size preview</a></div></section><div class="platform-strip"><strong>Desktop-first · cross-platform targets</strong><span class="platform ok">' +
+    '">Dark preview</a></span></div></section><div class="platform-strip"><strong>Desktop-first · cross-platform targets</strong><span class="platform ok">' +
     icon("check") +
     ' Windows native smoke</span><span class="platform">' +
     icon("check") +
@@ -312,10 +326,10 @@ function home() {
     '<span>Read-only check and suggestion</span><span>Observable</span></div><div class="bot-flow-row">' +
     icon("shield") +
     '<span>Approve a proposed change</span><span>Human review</span></div></div><a class="inline-link" href="' +
-    url("docs/roadmap/") +
-    '">Read the roadmap ' +
+    url("docs/proactive-bots/") +
+    '">Read the research ' +
     icon("arrow") +
-    '</a></article></div></section><section class="cta"><div><h2>Make this IDE yours.</h2><p>Read the code, try the alpha in a disposable workspace, or help shape the roadmap. MIT licensed, made in Argentina.</p></div><div class="actions">' +
+    '</a></article></div></section><section class="cta"><div><h2>Make this Agent IDE yours.</h2><p>Read the code, try the alpha in a disposable workspace, or help shape the roadmap. MIT licensed, made in Argentina.</p></div><div class="actions">' +
     button(url("docs/getting-started/"), "Get started") +
     button(url("docs/contributing/"), "Contribute", "secondary") +
     "</div></section></div></main>"
@@ -566,7 +580,7 @@ Git diffs, worktrees, rename/move, editor tabs, file watching, search and langua
 `;
 const spanish = `# Inicio rápido
 
-Mate nace en Argentina: un IDE de código abierto para trabajar con agentes y con tus propios archivos, sin servidores de Mate.
+Mate nace en Argentina: un Agent IDE local-first de código abierto para desarrollar con tus agentes, gestionar sesiones y editar archivos manualmente, sin servidores de Mate. No busca reemplazar todavía a un IDE tradicional completo.
 
 ## Antes de probarlo
 
@@ -593,7 +607,7 @@ El repositorio es público y la licencia es MIT. Podés seguir el [roadmap](ROAD
 
 Los bots proactivos son una idea futura: deberían activarse de manera explícita, operar dentro de un alcance local definido y requerir revisión humana para realizar cambios.
 `;
-const overview = `<p>Mate is a local-first desktop workspace. It brings the agent session and manual editing into the same native window, while leaving the provider login with you. Its alpha is being built in public.</p><div class="note"><h3>Development alpha</h3><p>Start with disposable workspaces. A native Windows build and smoke test are recorded; CI also targets macOS and Linux. Provider entitlement, native UI on every platform and production-ready releases are not claims this site makes.</p></div><h2 id="choose-your-path">Choose your path</h2><div class="docs-index-grid">${sections
+const overview = `<p>Mate is a local-first desktop Agent IDE, not yet a full traditional IDE. It brings the agent session and manual editing into the same native window, while leaving the provider login with you. Its alpha is being built in public.</p><div class="note"><h3>Development alpha</h3><p>Start with disposable workspaces. A native Windows build and smoke test are recorded; CI also targets macOS and Linux. Provider entitlement, native UI on every platform and production-ready releases are not claims this site makes.</p></div><h2 id="choose-your-path">Choose your path</h2><div class="docs-index-grid">${sections
   .filter((s) => s.slug && s.slug !== "es")
   .map(
     (s) =>
@@ -649,6 +663,12 @@ async function doc(section) {
       source,
       section.source || "README.md",
     ));
+    if (current === "design-system") {
+      body = '<h2 id="semantic-colors">Semantic colors</h2><p>Change the theme above to inspect the same palette used by Mate. Each color names its role instead of a fixed light/dark value.</p><div class="token-grid">' +
+        [["bg","Canvas"],["surface","Surface"],["accent","Primary"],["link","Links / info"],["warning","Warning"],["danger","Danger"],["accent-soft","Selection / soft"],["line","Border"]].map(([token,label]) => '<div class="token-swatch"><i aria-hidden="true" style="background:var(--mate-' + token + ')"></i><div><strong>' + label + '</strong><code>--mate-' + token + '</code></div></div>').join("") +
+        '</div>' + body;
+      headings.unshift({id:"semantic-colors",title:"Semantic colors",level:2});
+    }
     if (current === "architecture") {
       body =
         '<ol class="arch-flow" aria-label="Architecture flow"><li><strong>React / CodeMirror</strong><p>Native WebView interface, manually edit and view files.</p></li><li><strong>Typed Tauri IPC</strong><p>Explicit native command boundary.</p></li><li><strong>Rust core</strong><p>Selected workspace operations and provider process management.</p></li><li><strong>Installed CLI</strong><p>Official provider controls its own authentication and permissions.</p></li></ol>' +
@@ -755,6 +775,9 @@ async function output(path, content) {
 
 await mkdir(out, { recursive: true });
 await cp(join(here, "public"), out, { recursive: true });
+await copyFile(join(repoDir, "design-system", "tokens.css"), join(out, "tokens.css"));
+await copyFile(join(repoDir, "design-system", "mate.svg"), join(out, "favicon.svg"));
+await copyFile(join(repoDir, "screenshots", "mate-workspace-light.png"), join(out, "mate-workspace-light.png"));
 await copyFile(
   join(repoDir, "screenshots", "mate-workspace.png"),
   join(out, "mate-workspace.png"),
@@ -764,7 +787,7 @@ await output(
   render({
     title: "Mate — Your code. Your Mate.",
     description:
-      "Open-source local-first desktop IDE made in Argentina. One workspace for coding agents and manual editing. Tauri, Rust, React and CodeMirror.",
+      "Open-source local-first Agent IDE made in Argentina. Coding-agent sessions and manual file editing in one desktop workspace. Tauri, Rust, React and CodeMirror.",
     path: "",
     main: home(),
   }),

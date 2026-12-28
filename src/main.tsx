@@ -25,7 +25,7 @@ import {
   Code2,
   MessageSquare,
   RefreshCw,
-  Command,
+  Palette,
   Info,
   CheckCircle2,
   Settings2,
@@ -50,12 +50,15 @@ const ClaudeTerminal = lazy(() =>
   import("./claude-terminal").then((m) => ({ default: m.ClaudeTerminal })),
 );
 import "./styles.css";
+import mateMark from "../design-system/mate.svg";
+import { normalizeTheme, useTheme } from "./theme";
 type Buffer = { path: string; original: string; text: string };
 const providerNames: Record<string, string> = {
   codex: "Codex",
   claude: "Claude Code",
 };
 function App() {
+  const appearance = useTheme();
   const [workspace, setWorkspace] = useState<string>(
     native ? "" : "mate-sample",
   );
@@ -245,7 +248,9 @@ function App() {
   }, []);
   useEffect(() => {
     if (scrollRef.current)
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      scrollRef.current.scrollTop = messages.length
+        ? scrollRef.current.scrollHeight
+        : 0;
   }, [messages]);
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
@@ -435,9 +440,7 @@ function App() {
     <div className="app">
       <header className="title-bar">
         <div className="brand">
-          <div className="logo">
-            <span>◒</span>
-          </div>
+          <img className="logo" src={mateMark} alt="" />
           <b>
             mate<span className="brand-dot">.</span>
           </b>
@@ -453,6 +456,20 @@ function App() {
           <span className="local">
             <i /> Local-first
           </span>
+          <label className="theme-picker">
+            <Palette size={14} aria-hidden="true" />
+            <select
+              aria-label="Appearance"
+              value={appearance.preference}
+              onChange={(event) =>
+                appearance.setPreference(normalizeTheme(event.target.value))
+              }
+            >
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
           <button
             className="icon-button"
             aria-label="Settings"
@@ -602,7 +619,10 @@ function App() {
                 <div className="editor-empty">Loading local terminal…</div>
               }
             >
-              <ClaudeTerminal onActive={setTerminalActive} />
+              <ClaudeTerminal
+                onActive={setTerminalActive}
+                theme={appearance.resolved}
+              />
             </Suspense>
           ) : (
             <>
@@ -610,7 +630,7 @@ function App() {
                 {messages.length === 0 ? (
                   <div className="welcome">
                     <div className="welcome-mark">
-                      <Command size={32} />
+                      <img src={mateMark} alt="" />
                     </div>
                     <p className="overline">YOUR CODING COMPANION</p>
                     <h1>
@@ -896,6 +916,7 @@ function App() {
                   key={buffer.path}
                   path={buffer.path}
                   content={buffer.text}
+                  theme={appearance.resolved}
                   onChange={(text) =>
                     setBuffer((b) => (b ? { ...b, text } : b))
                   }

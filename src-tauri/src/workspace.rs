@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     path::{Component, Path, PathBuf},
 };
 
@@ -13,6 +13,75 @@ pub struct Entry {
     pub name: String,
     pub path: String,
     pub directory: bool,
+}
+#[derive(Debug, Serialize)]
+pub struct SearchHit {
+    pub path: String,
+    pub line: usize,
+    pub preview: String,
+}
+pub fn search(root: &Path, query: &str) -> Result<Vec<SearchHit>, String> {
+    if query.trim().is_empty() || query.len() > 128 {
+        return Err("Enter a search term up to 128 bytes".into());
+    }
+    let needle = query.to_lowercase();
+    let mut dirs = vec![String::new()];
+    let mut scanned = 0;
+    let mut bytes = 0;
+    let mut hits = Vec::new();
+    while let Some(dir) = dirs.pop() {
+        for entry in list(root, &dir)? {
+            if entry.directory {
+                if entry.path.split('/').count() < 40 {
+                    dirs.push(entry.path);
+                }
+                continue;
+            }
+            scanned += 1;
+            if scanned > 1000 {
+                return Ok(hits);
+            }
+            let Ok(path) = resolve(root, &entry.path, false) else {
+                continue;
+            };
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if is_link(&meta) || !meta.is_file() {
+                continue;
+            }
+            let size = meta.len();
+            if size > 256 * 1024 || bytes + size > 8 * 1024 * 1024 {
+                continue;
+            }
+            bytes += size;
+            let mut data = Vec::new();
+            fs::File::open(&path)
+                .map_err(err)?
+                .take(256 * 1024 + 1)
+                .read_to_end(&mut data)
+                .map_err(err)?;
+            if data.len() > 256 * 1024 {
+                continue;
+            }
+            let Ok(content) = String::from_utf8(data) else {
+                continue;
+            };
+            for (index, line) in content.lines().enumerate() {
+                if line.to_lowercase().contains(&needle) {
+                    hits.push(SearchHit {
+                        path: entry.path.clone(),
+                        line: index + 1,
+                        preview: line.chars().take(180).collect(),
+                    });
+                    if hits.len() >= 100 {
+                        return Ok(hits);
+                    }
+                }
+            }
+        }
+    }
+    Ok(hits)
 }
 
 pub fn canonical_root(path: &Path) -> Result<PathBuf, String> {
@@ -182,6 +251,42 @@ pub fn create(root: &Path, relative: &str) -> Result<(), String> {
         .map_err(err)?;
     Ok(())
 }
+pub fn create_dir(root: &Path, relative: &str) -> Result<(), String> {
+    if relative.is_empty() {
+        return Err("Enter a folder path".into());
+    }
+    let path = resolve(root, relative, true)?;
+    fs::create_dir(path).map_err(err)
+}
+pub fn remove_dir(root: &Path, relative: &str) -> Result<(), String> {
+    if relative.is_empty() {
+        return Err("Cannot remove workspace root".into());
+    }
+    let path = resolve(root, relative, false)?;
+    if !fs::symlink_metadata(&path).map_err(err)?.is_dir() {
+        return Err("Select a folder".into());
+    }
+    // Only empty folders; never recursive.
+    fs::remove_dir(path).map_err(err)
+}
+pub fn move_entry(root: &Path, from: &str, to: &str) -> Result<(), String> {
+    if from.is_empty() || to.is_empty() || from == to {
+        return Err("Choose distinct paths".into());
+    }
+    let source = resolve(root, from, false)?;
+    let target = resolve(root, to, true)?;
+    let meta = fs::symlink_metadata(&source).map_err(err)?;
+    if is_link(&meta) || !(meta.is_file() || meta.is_dir()) {
+        return Err("Only regular files and folders can move".into());
+    }
+    if meta.is_dir() && target.starts_with(&source) {
+        return Err("Cannot move a folder into itself".into());
+    }
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err("Destination already exists".into());
+    }
+    fs::rename(source, target).map_err(err)
+}
 pub fn save(root: &Path, relative: &str, original: &str, content: &str) -> Result<(), String> {
     if content.len() as u64 > MAX_FILE {
         return Err("Too large".into());
@@ -191,14 +296,56 @@ pub fn save(root: &Path, relative: &str, original: &str, content: &str) -> Resul
     if existing != original {
         return Err("File changed on disk; reopen before saving".into());
     }
-    // Explicit overwrite of a validated regular text file; conflict check is not race-proof.
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .truncate(true)
-        .open(path)
+    let parent = path.parent().ok_or("Invalid parent")?;
+    let mut temp = tempfile::Builder::new()
+        .prefix(".mate-save-")
+        .tempfile_in(parent)
         .map_err(err)?;
-    file.write_all(content.as_bytes()).map_err(err)?;
-    file.sync_all().map_err(err)
+    temp.write_all(content.as_bytes()).map_err(err)?;
+    temp.as_file().sync_all().map_err(err)?;
+    // Recheck after preparing the replacement. A hostile process racing this
+    // check remains outside the current workspace capability boundary.
+    if fs::read_to_string(&path).map_err(err)? != original {
+        return Err("File changed on disk; reopen before saving".into());
+    }
+    let temp_path = temp.into_temp_path();
+    replace(&temp_path, &path)?;
+    #[cfg(unix)]
+    fs::File::open(parent)
+        .and_then(|dir| dir.sync_all())
+        .map_err(err)?;
+    Ok(())
+}
+#[cfg(not(windows))]
+fn replace(from: &Path, to: &Path) -> Result<(), String> {
+    fs::rename(from, to).map_err(err)
+}
+#[cfg(windows)]
+fn replace(from: &Path, to: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<u16>>()
+    };
+    let (source, target) = (wide(from), wide(to));
+    // Same-directory replacement is atomic on supported local Windows filesystems.
+    let success = unsafe {
+        MoveFileExW(
+            source.as_ptr(),
+            target.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if success == 0 {
+        Err(err(std::io::Error::last_os_error()))
+    } else {
+        Ok(())
+    }
 }
 pub fn delete(root: &Path, relative: &str, name: &str) -> Result<(), String> {
     let path = regular_file(root, relative)?;
@@ -279,6 +426,42 @@ mod tests {
         let root = canonical_root(temp.path()).unwrap();
         fs::create_dir(root.join("dir")).unwrap();
         assert!(delete(&root, "dir", "dir").is_err());
+    }
+    #[test]
+    fn directories_and_moves_stay_scoped() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = canonical_root(temp.path()).unwrap();
+        create_dir(&root, "src").unwrap();
+        create_dir(&root, "docs").unwrap();
+        create(&root, "src/a.txt").unwrap();
+        save(&root, "src/a.txt", "", "hello").unwrap();
+        move_entry(&root, "src/a.txt", "docs/b.txt").unwrap();
+        assert_eq!(read(&root, "docs/b.txt").unwrap(), "hello");
+        assert!(move_entry(&root, "src", "src/child").is_err());
+        assert!(move_entry(&root, "docs/b.txt", "../escape").is_err());
+        assert!(remove_dir(&root, "docs").is_err());
+        fs::remove_file(root.join("docs/b.txt")).unwrap();
+        remove_dir(&root, "docs").unwrap();
+    }
+    #[test]
+    fn save_conflict_keeps_external_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = canonical_root(temp.path()).unwrap();
+        create(&root, "a.txt").unwrap();
+        fs::write(root.join("a.txt"), "external").unwrap();
+        assert!(save(&root, "a.txt", "", "mine").is_err());
+        assert_eq!(read(&root, "a.txt").unwrap(), "external");
+    }
+    #[test]
+    fn search_skips_hidden_and_limits_results() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = canonical_root(temp.path()).unwrap();
+        fs::write(root.join("visible.txt"), "find this\nagain find").unwrap();
+        fs::write(root.join(".private"), "find secret").unwrap();
+        let matches = search(&root, "find").unwrap();
+        assert_eq!(matches.len(), 2);
+        assert!(matches.iter().all(|m| m.path == "visible.txt"));
+        assert!(search(&root, "").is_err());
     }
     #[cfg(unix)]
     #[test]

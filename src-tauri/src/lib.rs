@@ -68,12 +68,31 @@ fn list_files(state: State<MateState>, relative: String) -> Result<Vec<workspace
     workspace::list(&root(&state)?, &relative)
 }
 #[tauri::command]
+fn search_files(
+    state: State<MateState>,
+    query: String,
+) -> Result<Vec<workspace::SearchHit>, String> {
+    workspace::search(&root(&state)?, &query)
+}
+#[tauri::command]
 fn read_file(state: State<MateState>, relative: String) -> Result<String, String> {
     workspace::read(&root(&state)?, &relative)
 }
 #[tauri::command]
 fn create_file(state: State<MateState>, relative: String) -> Result<(), String> {
     workspace::create(&root(&state)?, &relative)
+}
+#[tauri::command]
+fn create_directory(state: State<MateState>, relative: String) -> Result<(), String> {
+    workspace::create_dir(&root(&state)?, &relative)
+}
+#[tauri::command]
+fn remove_directory(state: State<MateState>, relative: String) -> Result<(), String> {
+    workspace::remove_dir(&root(&state)?, &relative)
+}
+#[tauri::command]
+fn move_entry(state: State<MateState>, from: String, to: String) -> Result<(), String> {
+    workspace::move_entry(&root(&state)?, &from, &to)
 }
 #[tauri::command]
 fn save_file(
@@ -297,8 +316,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_workspace,
             list_files,
+            search_files,
             read_file,
             create_file,
+            create_directory,
+            remove_directory,
+            move_entry,
             save_file,
             delete_file,
             get_providers,

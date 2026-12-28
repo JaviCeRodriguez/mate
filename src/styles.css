@@ -998,6 +998,55 @@ button,
 .delete-button {
   border: 1px solid var(--mate-danger);
 }
+.open-tabs {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  flex: 1;
+}
+.open-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-right: 1px solid var(--mate-line);
+}
+.open-tab button {
+  background: transparent;
+  color: var(--mate-muted);
+  border: 0;
+  padding: 7px;
+  font-size: 11px;
+}
+.open-tab button[aria-selected="true"] {
+  color: var(--mate-text);
+  background: var(--mate-raised);
+}
+.open-tab button:focus-visible {
+  outline: 2px solid var(--mate-link);
+  outline-offset: -2px;
+}
+.search-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 300px;
+  overflow: auto;
+  gap: 3px;
+}
+.search-results button {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 3px;
+  padding: 7px;
+  background: var(--mate-raised);
+  border: 1px solid var(--mate-line);
+  color: var(--mate-text);
+  border-radius: var(--mate-radius-sm);
+}
+.search-results span {
+  color: var(--mate-muted);
+  overflow-wrap: anywhere;
+}
 @media (max-width: 600px) {
   .brand {
     min-width: 0;

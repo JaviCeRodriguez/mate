@@ -24,9 +24,10 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [ ] First on-demand alpha GitHub prerelease: Windows x64 installer and separate macOS Apple Silicon / Intel DMGs with verified checksums. Signed/notarized production releases remain future work.
 
 ## M2 – Full IDE
-- [ ] Tabs, rename/move/directories, search, file watchers, external-change conflicts and atomic save.
+- [x] Multiple open text tabs, single-directory create and empty-directory removal, file/folder move and rename, bounded text search, explicit external-change reload and temporary-file replacement save. Core tests and browser preview passed; native GUI validation pending. See [ADR-005](docs/adr/005-m2-workspace-editor.md).
+- [ ] Validate editor changes in native GUI and across target OSes; add real file watchers, conflict resolution, stronger race-safe filesystem handles and explorer truncation reporting.
 - [ ] Git diffs/staging, isolated worktrees, selectable terminal, language servers.
-- [ ] Keyboard-only workflows, expansion limits/virtualized explorer, configurable locale and UI.
+- [ ] Complete keyboard-only workflows and accessible explorer navigation, expansion limits/virtualized explorer, configurable locale and UI. Initial tab and search shortcuts are present.
 - [ ] Signed installers and safe update/undo workflows.
 - [ ] User-defined themes with constrained semantic token overrides and contrast validation, based on the [shared design system](design-system/README.md).
 

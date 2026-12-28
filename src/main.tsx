@@ -29,12 +29,14 @@ import {
   Info,
   CheckCircle2,
   Settings2,
+  Search,
 } from "lucide-react";
 import {
   api,
   native,
   validatePath,
   type Entry,
+  type SearchHit,
   type Provider,
   type AgentEvent,
   type Approval,
@@ -64,7 +66,18 @@ function App() {
   );
   const [nodes, setNodes] = useState<Record<string, Entry[]>>({});
   const [expanded, setExpanded] = useState(new Set<string>());
-  const [buffer, setBuffer] = useState<Buffer | null>(null);
+  const [buffers, setBuffers] = useState<Buffer[]>([]);
+  const [activePath, setActivePath] = useState<string | null>(null);
+  const [diskChanged, setDiskChanged] = useState(false);
+  const buffer = buffers.find((b) => b.path === activePath) ?? null;
+  const addBuffer = (value: Buffer) => {
+    setBuffers((all) =>
+      all.some((b) => b.path === value.path)
+        ? all.map((b) => (b.path === value.path ? value : b))
+        : [...all, value],
+    );
+    setActivePath(value.path);
+  };
   const [providers, setProviders] = useState<Provider[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [terminalVisible, setTerminalVisible] = useState(false);
@@ -85,6 +98,13 @@ function App() {
   const [error, setError] = useState(false);
   const [createMode, setCreateMode] = useState(false);
   const [newPath, setNewPath] = useState("");
+  const [newDirectoryMode, setNewDirectoryMode] = useState(false);
+  const [selectedEntry, setSelectedEntry] = useState<Entry | null>(null);
+  const [moveMode, setMoveMode] = useState(false);
+  const [movePath, setMovePath] = useState("");
+  const [searchMode, setSearchMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [deleteMode, setDeleteMode] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [showSettings, setShowSettings] = useState(false);
@@ -93,6 +113,7 @@ function App() {
   const runId = useRef("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const dirty = !!buffer && buffer.text !== buffer.original;
+  const anyDirty = buffers.some((b) => b.text !== b.original);
   const status = (text: string, failed = false) => {
     setNotice(text);
     setError(failed);
@@ -253,19 +274,37 @@ function App() {
         : 0;
   }, [messages]);
   useEffect(() => {
+    setDiskChanged(false);
+    if (!native || !buffer) return;
+    let alive = true;
+    const check = async () => {
+      try {
+        const current = await api.read(buffer.path);
+        if (alive && current !== buffer.original) setDiskChanged(true);
+      } catch {
+        if (alive) setDiskChanged(true);
+      }
+    };
+    const timer = window.setInterval(() => void check(), 3000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [buffer?.path, buffer?.original]);
+  useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (dirty) {
+      if (anyDirty) {
         e.preventDefault();
         e.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
+  }, [anyDirty]);
   const openWorkspace = async () => {
     if (running || discovering || terminalActive)
       return status("Cancel agent first", true);
-    if (dirty && !confirm("Discard unsaved edits?")) return;
+    if (anyDirty && !confirm("Discard unsaved edits?")) return;
     try {
       const w = await api.open();
       if (w) {
@@ -280,7 +319,9 @@ function App() {
         void refreshSessions();
         setNodes({});
         setExpanded(new Set());
-        setBuffer(null);
+        setSelectedEntry(null);
+        setBuffers([]);
+        setActivePath(null);
         setMessages([]);
         await refresh();
         status("Workspace opened");
@@ -291,16 +332,57 @@ function App() {
   };
   const openFile = async (path: string) => {
     if (buffer?.path === path) return;
-    if (dirty && !confirm("Discard unsaved edits?")) return;
+    if (buffers.some((b) => b.path === path)) {
+      setActivePath(path);
+      setMobilePane("editor");
+      return;
+    }
     try {
       const text = await api.read(path);
-      setBuffer({ path, original: text, text });
+      addBuffer({ path, original: text, text });
       setMobilePane("editor");
       status("Opened " + path);
     } catch (e) {
       catchError(e);
     }
   };
+  const closeTab = (path: string) => {
+    const tab = buffers.find((b) => b.path === path);
+    if (
+      tab &&
+      tab.text !== tab.original &&
+      !confirm(`Discard unsaved edits in ${path}?`)
+    )
+      return;
+    const remaining = buffers.filter((b) => b.path !== path);
+    setBuffers(remaining);
+    if (activePath === path) setActivePath(remaining.at(-1)?.path ?? null);
+  };
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "p" && workspace) {
+        event.preventDefault();
+        setSearchQuery("");
+        setSearchHits([]);
+        setSearchMode(true);
+      } else if (key === "w" && activePath) {
+        event.preventDefault();
+        closeTab(activePath);
+      } else if (event.key === "Tab" && buffers.length > 1) {
+        event.preventDefault();
+        const index = buffers.findIndex((b) => b.path === activePath);
+        setActivePath(
+          buffers[
+            (index + (event.shiftKey ? buffers.length - 1 : 1)) % buffers.length
+          ].path,
+        );
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [workspace, buffers, activePath]);
   const toggleFolder = async (path: string) => {
     if (expanded.has(path)) {
       setExpanded((s) => {
@@ -317,25 +399,47 @@ function App() {
     if (!buffer) return;
     try {
       await api.save(buffer.path, buffer.original, buffer.text);
-      setBuffer((b) =>
-        b && b.path === buffer.path ? { ...b, original: buffer.text } : b,
+      setBuffers((all) =>
+        all.map((b) =>
+          b.path === buffer.path && b.text === buffer.text
+            ? { ...b, original: buffer.text }
+            : b,
+        ),
       );
       status("Saved " + buffer.path);
     } catch (e) {
       catchError(e);
     }
   }, [buffer]);
+  const reloadFile = async () => {
+    if (
+      !buffer ||
+      (dirty && !confirm(`Discard unsaved edits in ${buffer.path}?`))
+    )
+      return;
+    try {
+      const text = await api.read(buffer.path);
+      setBuffers((all) =>
+        all.map((b) =>
+          b.path === buffer.path ? { ...b, original: text, text } : b,
+        ),
+      );
+      setDiskChanged(false);
+      status("Reloaded " + buffer.path);
+    } catch (e) {
+      catchError(e);
+    }
+  };
   const create = async () => {
     try {
       if (!validatePath(newPath)) throw Error("Use a valid relative path");
-      if (dirty && !confirm("Discard unsaved edits?")) return;
       await api.create(newPath);
       const parent = newPath.split("/").slice(0, -1).join("/");
       if (parent) {
         setExpanded((s) => new Set(s).add(parent));
       }
       await refresh(parent);
-      setBuffer({ path: newPath, original: "", text: "" });
+      addBuffer({ path: newPath, original: "", text: "" });
       setMobilePane("editor");
       setCreateMode(false);
       setNewPath("");
@@ -344,12 +448,84 @@ function App() {
       catchError(e);
     }
   };
+  const createDirectory = async () => {
+    try {
+      if (!validatePath(newPath)) throw Error("Use a valid relative path");
+      await api.createDirectory(newPath);
+      const parent = newPath.split("/").slice(0, -1).join("/");
+      await refresh(parent);
+      setNewDirectoryMode(false);
+      setNewPath("");
+      status("Folder created");
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const moveSelected = async () => {
+    if (!selectedEntry) return;
+    try {
+      if (!validatePath(movePath) || movePath === selectedEntry.path)
+        throw Error("Choose a new valid path");
+      if (
+        buffers.some(
+          (b) =>
+            (b.path === selectedEntry.path ||
+              b.path.startsWith(selectedEntry.path + "/")) &&
+            b.text !== b.original,
+        )
+      )
+        throw Error("Save or close unsaved files before moving");
+      await api.move(selectedEntry.path, movePath);
+      const relocate = (path: string) =>
+        path === selectedEntry.path || path.startsWith(selectedEntry.path + "/")
+          ? movePath + path.slice(selectedEntry.path.length)
+          : path;
+      setBuffers((all) => all.map((b) => ({ ...b, path: relocate(b.path) })));
+      setActivePath((p) => (p ? relocate(p) : null));
+      setExpanded(new Set());
+      setNodes({});
+      await refresh();
+      setSelectedEntry(null);
+      setMoveMode(false);
+      status("Moved to " + movePath);
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const removeSelectedDirectory = async () => {
+    if (
+      !selectedEntry?.directory ||
+      !confirm(`Remove empty folder ${selectedEntry.path}?`)
+    )
+      return;
+    try {
+      await api.removeDirectory(selectedEntry.path);
+      await refresh(selectedEntry.path.split("/").slice(0, -1).join("/"));
+      setSelectedEntry(null);
+      status("Empty folder removed");
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const searchFiles = async () => {
+    try {
+      setSearchHits(await api.search(searchQuery));
+    } catch (e) {
+      catchError(e);
+    }
+  };
   const deleteFile = async () => {
     if (!buffer) return;
     try {
-      await api.delete(buffer.path, deleteConfirm);
-      await refresh(buffer.path.split("/").slice(0, -1).join("/"));
-      setBuffer(null);
+      const path = buffer.path;
+      await api.delete(path, deleteConfirm);
+      await refresh(path.split("/").slice(0, -1).join("/"));
+      setBuffers((all) => all.filter((b) => b.path !== path));
+      setActivePath((active) =>
+        active === path
+          ? (buffers.find((b) => b.path !== path)?.path ?? null)
+          : active,
+      );
       setDeleteMode(false);
       setDeleteConfirm("");
       status("File deleted");
@@ -405,11 +581,17 @@ function App() {
     return (nodes[relative] ?? []).map((e) => (
       <React.Fragment key={e.path}>
         <button
-          className={"tree-row " + (buffer?.path === e.path ? "selected" : "")}
-          style={{ paddingLeft: 12 + depth * 15 }}
-          onClick={() =>
-            e.directory ? void toggleFolder(e.path) : void openFile(e.path)
+          className={
+            "tree-row " +
+            (selectedEntry?.path === e.path || buffer?.path === e.path
+              ? "selected"
+              : "")
           }
+          style={{ paddingLeft: 12 + depth * 15 }}
+          onClick={() => {
+            setSelectedEntry(e);
+            e.directory ? void toggleFolder(e.path) : void openFile(e.path);
+          }}
           aria-expanded={e.directory ? expanded.has(e.path) : undefined}
           title={e.path}
         >
@@ -837,11 +1019,55 @@ function App() {
             <div className="pane-controls">
               <button
                 className="icon-button"
+                title="Search workspace"
+                disabled={!workspace}
+                onClick={() => {
+                  setSearchQuery("");
+                  setSearchHits([]);
+                  setSearchMode(true);
+                }}
+              >
+                <Search size={15} />
+              </button>
+              <button
+                className="icon-button"
+                title="Move or rename selected"
+                aria-label="Move or rename selected"
+                disabled={!selectedEntry}
+                onClick={() => {
+                  setMovePath(selectedEntry?.path ?? "");
+                  setMoveMode(true);
+                }}
+              >
+                Move
+              </button>
+              <button
+                className="icon-button"
+                title="Remove selected empty folder"
+                disabled={!selectedEntry?.directory}
+                onClick={removeSelectedDirectory}
+              >
+                <Trash2 size={15} />
+              </button>
+              <button
+                className="icon-button"
                 title="Refresh files"
                 disabled={!workspace}
                 onClick={refreshAll}
               >
                 <RefreshCw size={15} />
+              </button>
+              <button
+                className="icon-button"
+                title="Create folder"
+                disabled={!workspace}
+                onClick={() => {
+                  setNewPath("");
+                  setNewDirectoryMode(true);
+                }}
+              >
+                <Folder size={16} />
+                <Plus size={11} />
               </button>
               <button
                 className="icon-button"
@@ -875,12 +1101,44 @@ function App() {
               )}
             </div>
             <div className="file-tab">
-              {buffer ? (
+              {buffers.length ? (
                 <>
-                  <FileCode2 size={15} />
-                  <span title={buffer.path}>{buffer.path}</span>
-                  {dirty && <i className="dirty" />}
+                  <div
+                    className="open-tabs"
+                    role="tablist"
+                    aria-label="Open files"
+                  >
+                    {buffers.map((tab) => (
+                      <div className="open-tab" key={tab.path}>
+                        <button
+                          role="tab"
+                          aria-selected={tab.path === activePath}
+                          title={tab.path}
+                          onClick={() => setActivePath(tab.path)}
+                        >
+                          {tab.path.split("/").at(-1)}
+                          {tab.text !== tab.original ? " ●" : ""}
+                        </button>
+                        <button
+                          aria-label={`Close ${tab.path}`}
+                          title={`Close ${tab.path}`}
+                          onClick={() => closeTab(tab.path)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                   <div className="tab-actions">
+                    {diskChanged && (
+                      <button
+                        className="icon-button"
+                        title="File changed on disk; reload"
+                        onClick={reloadFile}
+                      >
+                        <RefreshCw size={15} />
+                      </button>
+                    )}
                     <button
                       className="icon-button"
                       title="Save file"
@@ -892,6 +1150,7 @@ function App() {
                     <button
                       className="icon-button danger"
                       title="Delete file"
+                      disabled={!buffer}
                       onClick={() => {
                         setDeleteConfirm("");
                         setDeleteMode(true);
@@ -918,7 +1177,11 @@ function App() {
                   content={buffer.text}
                   theme={appearance.resolved}
                   onChange={(text) =>
-                    setBuffer((b) => (b ? { ...b, text } : b))
+                    setBuffers((all) =>
+                      all.map((b) =>
+                        b.path === buffer.path ? { ...b, text } : b,
+                      ),
+                    )
                   }
                   onSave={save}
                 />
@@ -1026,6 +1289,111 @@ function App() {
               onClick={deleteFile}
             >
               Delete file
+            </button>
+          </div>
+        </Modal>
+      )}
+      {newDirectoryMode && (
+        <Modal title="Create folder" onClose={() => setNewDirectoryMode(false)}>
+          <label>
+            Folder path
+            <input
+              autoFocus
+              value={newPath}
+              onChange={(e) => setNewPath(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void createDirectory();
+              }}
+            />
+          </label>
+          <div className="modal-actions">
+            <button
+              className="secondary"
+              onClick={() => setNewDirectoryMode(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={!validatePath(newPath)}
+              onClick={createDirectory}
+            >
+              Create folder
+            </button>
+          </div>
+        </Modal>
+      )}
+      {searchMode && (
+        <Modal title="Search workspace" onClose={() => setSearchMode(false)}>
+          <label>
+            Search text
+            <input
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void searchFiles();
+              }}
+            />
+          </label>
+          <div className="modal-actions">
+            <button
+              className="primary"
+              disabled={!searchQuery.trim()}
+              onClick={searchFiles}
+            >
+              Search
+            </button>
+          </div>
+          <div
+            className="search-results"
+            role="list"
+            aria-label="Search results"
+          >
+            {searchHits.map((hit, index) => (
+              <button
+                role="listitem"
+                key={`${hit.path}:${hit.line}:${index}`}
+                onClick={() => {
+                  void openFile(hit.path);
+                  setSearchMode(false);
+                }}
+              >
+                <b>
+                  {hit.path}:{hit.line}
+                </b>
+                <span>{hit.preview}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {moveMode && selectedEntry && (
+        <Modal title="Move or rename" onClose={() => setMoveMode(false)}>
+          <p>Current path: {selectedEntry.path}</p>
+          <label>
+            New path
+            <input
+              autoFocus
+              value={movePath}
+              onChange={(e) => setMovePath(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void moveSelected();
+              }}
+            />
+          </label>
+          <div className="modal-actions">
+            <button className="secondary" onClick={() => setMoveMode(false)}>
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={
+                !validatePath(movePath) || movePath === selectedEntry.path
+              }
+              onClick={moveSelected}
+            >
+              Move
             </button>
           </div>
         </Modal>

@@ -27,4 +27,5 @@ No network server, direct inference API, custom OAuth, credential proxy or telem
 - [ADR-002](adr/002-provider-boundary.md) – official CLI boundaries.
 - [ADR-003](adr/003-filesystem.md) – scoped native workspace.
 - [ADR-004](adr/004-agent-session-engine.md) – process lifecycle, approvals, and local metadata.
+- [ADR-005](adr/005-m2-workspace-editor.md) – bounded editor operations and their file boundary.
 - [Performance budget](PERFORMANCE.md).

@@ -72,6 +72,19 @@ assert.ok(home.includes("Open-source development alpha"));
 assert.ok((await stat(join(dist, "mate-workspace.png"))).size > 10000);
 await access(join(dist, ".nojekyll"));
 await access(join(dist, "sitemap.xml"));
+const architecture = await readFile(join(dist, "docs", "architecture", "index.html"), "utf8");
+const figure = architecture.match(/<figure class="mermaid-figure">([\s\S]+?)<\/figure>/)?.[1];
+assert.ok(figure, "Mermaid is a rendered figure");
+const diagram = figure.match(/<img class="mermaid-image" src="([^"]+\.svg)" alt="([^"]+)"/);
+assert.ok(diagram, "Mermaid image has meaningful alt text");
+assert.match(diagram[2], /Rust core/);
+const svg = await readFile(join(dist, diagram[1].slice(base.length)), "utf8");
+assert.match(svg, /<svg[\s>]/);
+assert.match(svg, /<title[^>]*>Mate native architecture<\/title>/);
+assert.match(svg, /<desc[^>]*>React shell/);
+assert.doesNotMatch(svg, /<script\b|<foreignObject\b|(?:href|src)="https?:/i);
+assert.match(figure, /<details class="mermaid-source"><summary>View Mermaid source<\/summary>/);
+assert.doesNotMatch(architecture.replace(/<details class="mermaid-source">[\s\S]*?<\/details>/g, ""), /<pre><code>flowchart LR/);
 console.log(
   "Verified " +
     files.length +

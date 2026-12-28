@@ -38,6 +38,7 @@ try {
       ["", "landing"],
       ["docs/getting-started/", "docs"],
       ["docs/roadmap/", "roadmap"],
+      ["docs/architecture/", "architecture"],
     ]) {
       const response = await page.goto(new URL(route, origin).href);
       assert.equal(response.status(), 200);
@@ -69,6 +70,19 @@ try {
           await page.evaluate(() => window.mateCopiedCode),
           /git clone/,
         );
+      }
+      if (key === "architecture") {
+        const image = page.locator(".mermaid-image");
+        await image.scrollIntoViewIfNeeded();
+        await image.evaluate((el) => el.decode());
+        assert.ok(await image.isVisible(), "Mermaid image visible");
+        assert.ok(await image.evaluate((el) => el.naturalWidth > 0), "Mermaid SVG decoded");
+        assert.equal(await page.locator(".mermaid-source").getAttribute("open"), null);
+        assert.equal(await page.locator(".mermaid-source pre").isVisible(), false);
+        assert.equal(await page.locator(".mermaid-scroll").evaluate((el) => el.scrollWidth > el.clientWidth), name === "mobile");
+        await page.locator(".mermaid-source summary").click();
+        assert.ok(await page.locator(".mermaid-source pre").isVisible());
+        await page.locator(".mermaid-source summary").click();
       }
       await page.screenshot({
         path: resolve(target, name + "-" + key + ".png"),
@@ -135,6 +149,8 @@ try {
       .evaluate((el) => getComputedStyle(el).opacity),
     "1",
   );
+  await nojs.goto(new URL("docs/architecture/", origin).href);
+  assert.ok(await nojs.locator(".mermaid-image").isVisible(), "Diagram works without JavaScript");
   await nojs.close();
   assert.deepEqual(errors, [], "Browser exceptions");
   console.log(

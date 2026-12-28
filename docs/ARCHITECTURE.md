@@ -2,6 +2,8 @@
 
 ```mermaid
 flowchart LR
+  accTitle: Mate native architecture
+  accDescr: React shell sends typed Tauri IPC to the Rust core. Rust manages the selected workspace, local scoped thread IDs, the official Codex CLI process group over stdio JSON-RPC, and the installed Claude Code through native PTY. Own CLI or ACP models and local bots are future work.
   U[React shell / lazy CodeMirror and xterm] -->|typed Tauri IPC| R[Rust core]
   R --> F[Selected workspace]
   R --> L[Local scoped thread IDs]

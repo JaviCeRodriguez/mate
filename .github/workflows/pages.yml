@@ -1,15 +1,5 @@
 name: Website (GitHub Pages)
 on:
-  push:
-    branches: [main]
-    paths:
-      - "web/**"
-      - "docs/**"
-      - "screenshots/**"
-      - "ROADMAP.md"
-      - "SECURITY.md"
-      - "CONTRIBUTING.md"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
   contents: read

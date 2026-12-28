@@ -11,7 +11,7 @@ npm run preview
 
 Open http://127.0.0.1:4180/mate/. The GitHub Pages project base defaults to `/mate/`. To preview root hosting, use `SITE_BASE=/` and rebuild. Set `SITE_BASE` to the correct URL path when hosting somewhere else (absolute path beginning and ending in /).
 
-The CI workflow builds the site, checks all internal links, and uploads the Pages artifact. Repository settings must select **GitHub Actions** as the Pages source before manual dispatch. No provider credentials or server tokens needed.
+Vercel is the automatic deployment and build/test check for this website. The optional GitHub Pages mirror builds and publishes only when its workflow is manually dispatched, avoiding duplicate CI on normal pushes. Repository settings must select **GitHub Actions** as the Pages source before manual dispatch. No provider credentials or server tokens needed.
 
 The app remains a native alpha; the website does not distribute unsigned binaries or run an AI agent. Planned items (including proactive bots) are distinguished from implemented features.
 
@@ -22,3 +22,7 @@ With Playwright installed in the parent repository (`npm ci` at root), run the l
 ## Vercel deployment
 
 Connect the existing GitHub repository and choose the web/ directory as the project root. Include source files outside that directory because the generator reads public documentation and screenshots from the repository root. The checked-in vercel.json supplies the static build and output configuration. Vercel builds at / and uses VERCEL_PROJECT_PRODUCTION_URL for canonical metadata; GitHub Pages continues building at /mate/. No environment credentials or paid services are required.
+
+## Mermaid diagrams
+
+Markdown ```mermaid fences are rendered as accessible static SVG images with an optional collapsed source disclosure. The site stays dependency-free at runtime and during production builds. After editing a Mermaid fence, run `npm --prefix web run diagrams` from the repository root (Node.js 22+, npm and internet access for the pinned Mermaid CLI 11.12.0; the renderer normally installs Chromium). To reuse local Chrome instead, set `PUPPETEER_SKIP_DOWNLOAD=true` and `PUPPETEER_EXECUTABLE_PATH` to its executable before running. Commit the generated `web/public/diagrams/<sha256>.svg`, and remove obsolete SVGs if a diagram was replaced. The build fails if the exact normalized source hash has no rendered asset, so stale Mermaid images cannot silently ship. Add Mermaid `accTitle:` and `accDescr:` entries to new diagrams for meaningful screen-reader descriptions.

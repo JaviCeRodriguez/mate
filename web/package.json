@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "diagrams": "node render-diagrams.mjs",
     "test": "node tests/verify.mjs",
     "preview": "node preview.mjs"
   },

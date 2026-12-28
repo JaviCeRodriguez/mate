@@ -1,4 +1,6 @@
 import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -359,6 +361,16 @@ function inline(value, filename) {
   }
   return text + escape(value.slice(last));
 }
+function mermaidFigure(source, filename) {
+  const hash = createHash("sha256").update(source).digest("hex");
+  const asset = "diagrams/" + hash + ".svg";
+  if (!existsSync(join(here, "public", asset))) {
+    throw new Error("Missing or stale Mermaid SVG in " + filename + "; run npm --prefix web run diagrams and commit generated assets");
+  }
+  const title = source.match(/^\s*accTitle:\s*(.+)$/m)?.[1] || "Mermaid diagram";
+  const description = source.match(/^\s*accDescr:\s*(.+)$/m)?.[1] || "Diagram from " + filename + ". Expand the Mermaid source for the full definition.";
+  return '<figure class="mermaid-figure"><div class="mermaid-scroll" role="region" aria-label="' + escape(title) + '" tabindex="0"><img class="mermaid-image" src="' + url(asset) + '" alt="' + escape(description) + '" decoding="async"></div><figcaption><strong>' + escape(title) + '</strong><span>Zoom or scroll to explore · <a href="' + url(asset) + '" target="_blank" rel="noopener">Open full-size SVG</a></span></figcaption><details class="mermaid-source"><summary>View Mermaid source</summary><pre><code>' + escape(source) + '</code></pre></details></figure>';
+}
 function markdown(input, filename) {
   const lines = input.replace(/^\uFEFF/, "").split(/\r?\n/);
   let html = "",
@@ -384,7 +396,9 @@ function markdown(input, filename) {
   for (const line of lines) {
     if (fence !== null) {
       if (line.startsWith("```")) {
-        html += "<pre><code>" + escape(block.join("\n")) + "</code></pre>\n";
+        html += fence.trim().toLowerCase() === "mermaid"
+          ? mermaidFigure(block.join("\n"), filename)
+          : "<pre><code>" + escape(block.join("\n")) + "</code></pre>\n";
         fence = null;
         block = [];
       } else block.push(line);

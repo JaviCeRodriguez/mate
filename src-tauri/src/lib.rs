@@ -1,8 +1,27 @@
+mod projects;
 mod protocol;
 mod provider;
 mod sessions;
 mod terminal;
 mod workspace;
+#[cfg(test)]
+mod root_switch_tests {
+    use super::*;
+
+    #[test]
+    fn active_run_blocks_project_switch() {
+        let state = MateState::default();
+        let (sender, _receiver) = mpsc::sync_channel(1);
+        *state.run.lock().unwrap() = Some(provider::RunControl {
+            id: "test".into(),
+            cancel: Arc::new(AtomicBool::new(false)),
+            sender,
+            terminal: false,
+        });
+        assert!(activate_root(&state, PathBuf::from("blocked")).is_err());
+        assert!(state.root.lock().unwrap().is_none());
+    }
+}
 use serde::Serialize;
 use std::{
     path::PathBuf,
@@ -27,12 +46,27 @@ fn root(state: &MateState) -> Result<PathBuf, String> {
         .clone()
         .ok_or("Open a workspace first".into())
 }
+fn activate_root(state: &MateState, selected: PathBuf) -> Result<(), String> {
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    if active.is_some() {
+        return Err("Stop active provider before switching projects".into());
+    }
+    *state.root.lock().map_err(|e| e.to_string())? = Some(selected);
+    Ok(())
+}
 fn storage(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("sessions"))
+}
+fn project_storage(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("projects"))
 }
 #[derive(Serialize)]
 struct WorkspaceInfo {
@@ -52,16 +86,36 @@ async fn open_workspace(app: AppHandle) -> Result<Option<WorkspaceInfo>, String>
     let folder = path.into_path().map_err(|e| e.to_string())?;
     let selected = workspace::canonical_root(&folder)?;
     let state = app.state::<MateState>();
-    let active = state.run.lock().map_err(|e| e.to_string())?;
-    if active.is_some() {
-        return Err("Cancel the active provider before changing workspace".into());
-    }
-    let name = folder
+    let name = selected
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Workspace".into());
-    *state.root.lock().map_err(|e| e.to_string())? = Some(selected);
+    activate_root(&state, selected.clone())?;
+    if let Ok(dir) = project_storage(&app) {
+        let _ = projects::remember(&dir, &selected);
+    }
     Ok(Some(WorkspaceInfo { name }))
+}
+#[tauri::command]
+fn list_recent_projects(app: AppHandle) -> Result<Vec<projects::ProjectInfo>, String> {
+    projects::list(&project_storage(&app)?)
+}
+#[tauri::command]
+fn open_recent_project(
+    app: AppHandle,
+    state: State<MateState>,
+    id: String,
+) -> Result<WorkspaceInfo, String> {
+    let selected = projects::open(&project_storage(&app)?, &id)?;
+    let name = selected
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Project".into());
+    activate_root(&state, selected.clone())?;
+    if let Ok(dir) = project_storage(&app) {
+        let _ = projects::remember(&dir, &selected);
+    }
+    Ok(WorkspaceInfo { name })
 }
 #[tauri::command]
 fn list_files(state: State<MateState>, relative: String) -> Result<Vec<workspace::Entry>, String> {
@@ -125,15 +179,15 @@ fn open_saved_session(
     state: State<MateState>,
     id: String,
 ) -> Result<WorkspaceInfo, String> {
-    if state.run.lock().map_err(|e| e.to_string())?.is_some() {
-        return Err("Stop active provider before switching projects".into());
-    }
     let selected = sessions::root_for_session(&storage(&app)?, &id)?;
     let name = selected
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Project".into());
-    *state.root.lock().map_err(|e| e.to_string())? = Some(selected);
+    activate_root(&state, selected.clone())?;
+    if let Ok(dir) = project_storage(&app) {
+        let _ = projects::remember(&dir, &selected);
+    }
     Ok(WorkspaceInfo { name })
 }
 #[tauri::command]
@@ -382,6 +436,8 @@ pub fn run() {
         .manage(MateState::default())
         .invoke_handler(tauri::generate_handler![
             open_workspace,
+            list_recent_projects,
+            open_recent_project,
             list_files,
             search_files,
             read_file,

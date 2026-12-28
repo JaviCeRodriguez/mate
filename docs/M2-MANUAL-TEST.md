@@ -25,3 +25,10 @@ Report the OS, Mate branch/commit, which steps passed, and any visible error. Th
 2. Change Appearance to Light, Dark, then System. Confirm each changes the app immediately and the final preference survives restart.
 3. Agents should report installed CLIs without opening account or token files. **Recheck installed CLIs** should refresh detection without starting a model turn.
 4. Resize the three panels, then choose **Reset panel sizes** in Layout. Confirm the dimensions return to their starting values and persist after restart.
+
+## Session composer increment
+
+1. Start a new session. Click the project name in the heading or the project control beneath the composer. Search the recent list, select a project, and use **Open local folder…** for a new one. After reopening Mate, the selected folder should still appear in Recent projects even if it has no agent session.
+2. Type an unsent draft, change between two disposable projects, and confirm the draft survives. Clear it before continuing.
+3. Open **Codex model and reasoning**, load the installed CLI catalog, choose an advertised model and one of its advertised effort levels. No turn should start. Switch sessions and verify model overrides and workspace-write permission reset to defaults.
+4. Open **Agent provider** and **Agent access**. Claude Code should be unavailable when its official CLI is absent. Access offers only read-only and workspace-write; the latter still uses native one-off approval requests. Press Escape or click outside each menu to dismiss it.

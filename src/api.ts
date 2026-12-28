@@ -18,6 +18,7 @@ export type SessionInfo = {
   status: SessionStatus;
   archived: boolean;
 };
+export type ProjectInfo = { id: string; name: string };
 export type Model = {
   id: string;
   name: string;
@@ -264,6 +265,12 @@ export const api = {
           { id: "claude", installed: false, runnable: false },
         ],
   sessions: async () => (native ? invoke<SessionInfo[]>("list_sessions") : []),
+  projects: async () =>
+    native ? invoke<ProjectInfo[]>("list_recent_projects") : [],
+  openProject: async (id: string) =>
+    native
+      ? invoke<{ name: string }>("open_recent_project", { id })
+      : Promise.reject(Error("Native desktop required")),
   history: async (id: string): Promise<Message[]> =>
     native ? invoke<Message[]>("read_session_history", { id }) : [],
   openSession: async (id: string) =>

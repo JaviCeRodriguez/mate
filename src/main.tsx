@@ -29,7 +29,12 @@ import {
   CheckCircle2,
   Settings2,
   Search,
+  Check,
+  LockKeyhole,
+  Pencil,
 } from "lucide-react";
+import { ComposerPopover } from "./composer-popover";
+import { forAnotherSession } from "./session-options";
 import {
   api,
   native,
@@ -40,6 +45,7 @@ import {
   type AgentEvent,
   type Approval,
   type SessionInfo,
+  type ProjectInfo,
   type SessionStatus,
   type Model,
   type Message,
@@ -93,6 +99,7 @@ function App() {
   const [terminalVisible, setTerminalVisible] = useState(false);
   const [terminalActive, setTerminalActive] = useState(false);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [projects, setProjects] = useState<ProjectInfo[]>([]);
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
   const [loadingSession, setLoadingSession] = useState(false);
   const [archiveQuery, setArchiveQuery] = useState<string | null>(null);
@@ -108,6 +115,16 @@ function App() {
   const eventQueue = useRef<AgentEvent[]>([]);
   const frame = useRef<number | null>(null);
   const [prompt, setPrompt] = useState("");
+  const [composerMenu, setComposerMenu] = useState<
+    | "project-heading"
+    | "project-footer"
+    | "provider"
+    | "model"
+    | "access"
+    | null
+  >(null);
+  const [projectQuery, setProjectQuery] = useState("");
+  const [modelQuery, setModelQuery] = useState("");
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState("Ready");
   const [error, setError] = useState(false);
@@ -221,6 +238,13 @@ function App() {
       catchError(e);
     }
   };
+  const refreshProjects = async () => {
+    try {
+      setProjects(await api.projects());
+    } catch (e) {
+      catchError(e);
+    }
+  };
   const listModels = async () => {
     if (discovering || running || terminalActive || !workspace || !native)
       return;
@@ -250,6 +274,7 @@ function App() {
     try {
       if (id) {
         const project = await api.openSession(id);
+        void refreshProjects();
         setWorkspace(project.name);
         setNodes({});
         setExpanded(new Set());
@@ -277,6 +302,10 @@ function App() {
     setSelectedSession(id);
     setApprovals([]);
     setPrompt("");
+    const defaults = forAnotherSession({ writable, model, effort });
+    setWritable(defaults.writable);
+    setModel(defaults.model);
+    setEffort(defaults.effort);
     if (!historyUnavailable)
       status(id ? "Session opened" : "New session ready");
   };
@@ -311,6 +340,7 @@ function App() {
     if (!native) void refresh();
     void detect();
     void refreshSessions();
+    void refreshProjects();
   }, []);
   useEffect(() => {
     let dispose: (() => void) | undefined;
@@ -425,31 +455,50 @@ function App() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [anyDirty]);
+  const adoptProject = async (w: { name: string }) => {
+    setWorkspace(w.name);
+    setSelectedSession(null);
+    setApprovals([]);
+    setModels([]);
+    setModel(null);
+    setEffort(null);
+    setWritable(false);
+    setTerminalVisible(false);
+    setComposerMenu(null);
+    void refreshSessions();
+    void refreshProjects();
+    setNodes({});
+    setExpanded(new Set());
+    setSelectedEntry(null);
+    setBuffers([]);
+    setActivePath(null);
+    setMessages([]);
+    await refresh();
+    status("Project ready");
+  };
   const openWorkspace = async () => {
     if (running || discovering || terminalActive)
       return status("Cancel agent first", true);
     if (anyDirty && !confirm("Discard unsaved edits?")) return;
     try {
       const w = await api.open();
-      if (w) {
-        setWorkspace(w.name);
-        setSelectedSession(null);
-        setApprovals([]);
-        setModels([]);
-        setModel(null);
-        setEffort(null);
-        setWritable(false);
-        setTerminalVisible(false);
-        void refreshSessions();
-        setNodes({});
-        setExpanded(new Set());
-        setSelectedEntry(null);
-        setBuffers([]);
-        setActivePath(null);
-        setMessages([]);
-        await refresh();
-        status("Workspace opened");
-      }
+      if (w) await adoptProject(w);
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const openRecentProject = async (
+    id: string,
+    source: "registry" | "session",
+  ) => {
+    if (running || discovering || terminalActive || loadingSession) return;
+    if (anyDirty && !confirm("Discard unsaved edits?")) return;
+    try {
+      await adoptProject(
+        await (source === "registry"
+          ? api.openProject(id)
+          : api.openSession(id)),
+      );
     } catch (e) {
       catchError(e);
     }
@@ -747,6 +796,65 @@ function App() {
   const modelEfforts =
     (models.find((m) => m.id === model) ?? models.find((m) => m.default))
       ?.efforts ?? [];
+  const selectedModel = models.find((m) => m.id === model);
+  const recentProjects = [
+    ...projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      source: "registry" as const,
+    })),
+    ...Array.from(new Map(sessions.map((s) => [s.project, s])).values())
+      .filter((s) => !projects.some((p) => p.name === s.project))
+      .map((s) => ({ id: s.id, name: s.project, source: "session" as const })),
+  ].filter((p) => p.name.toLowerCase().includes(projectQuery.toLowerCase()));
+  const toggleComposerMenu = (menu: typeof composerMenu) => {
+    setComposerMenu((current) => (current === menu ? null : menu));
+    if (menu?.startsWith("project")) setProjectQuery("");
+    if (menu === "model") setModelQuery("");
+  };
+  const projectOptions = (
+    <>
+      <input
+        autoFocus
+        className="composer-menu-search"
+        aria-label="Search recent projects"
+        placeholder="Search projects…"
+        value={projectQuery}
+        onChange={(event) => setProjectQuery(event.target.value)}
+      />
+      {recentProjects.length > 0 && (
+        <div className="composer-menu-section">
+          <small>Recent projects</small>
+          {recentProjects.map((s) => (
+            <button
+              key={s.id}
+              className="composer-menu-item"
+              onClick={() => void openRecentProject(s.id, s.source)}
+            >
+              <FolderOpen size={15} />
+              <span>
+                <strong>{s.name}</strong>
+                <small>
+                  {s.source === "registry"
+                    ? "Local project"
+                    : "From a saved session"}
+                </small>
+              </span>
+              {s.name === workspace && (
+                <Check size={14} className="menu-check" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      <button
+        className="composer-menu-item composer-menu-add"
+        onClick={() => void openWorkspace()}
+      >
+        <Plus size={15} /> Open local folder…
+      </button>
+    </>
+  );
   const visibleSessions = sessions.filter((s) => !s.archived);
   const archivedSessions = sessions.filter(
     (s) =>
@@ -1020,49 +1128,38 @@ function App() {
               <div className="agent-content" ref={scrollRef}>
                 {messages.length === 0 ? (
                   <div className="welcome">
-                    <div className="welcome-mark">
-                      <img src={mateMark} alt="" />
-                    </div>
-                    <p className="overline">START A SESSION</p>
                     <h1>
-                      What are we
-                      <br />
-                      working on<span>?</span>
+                      What should we build{workspace ? " in " : ""}
+                      {workspace && (
+                        <ComposerPopover
+                          id="project-heading-menu"
+                          label="Choose project"
+                          open={composerMenu === "project-heading"}
+                          onToggle={() => toggleComposerMenu("project-heading")}
+                          onClose={() => setComposerMenu(null)}
+                          placement="below"
+                          trigger={
+                            <>
+                              <span className="welcome-project">
+                                {workspace}
+                              </span>
+                              <ChevronDown size={21} />
+                            </>
+                          }
+                        >
+                          {projectOptions}
+                        </ComposerPopover>
+                      )}
+                      ?
                     </h1>
-                    <p>
-                      Choose a local project, select an agent and describe the
-                      task.
-                    </p>
-                    <div className="suggestions">
+                    {!workspace && (
                       <button
-                        onClick={() =>
-                          setPrompt(
-                            "Explain the structure of this project without changing files.",
-                          )
-                        }
+                        className="welcome-choose"
+                        onClick={() => toggleComposerMenu("project-footer")}
                       >
-                        <Code2 size={18} />
-                        <span>
-                          <strong>Explore this codebase</strong>
-                          <small>Get familiar with a project</small>
-                        </span>
-                        <ChevronRight size={16} />
+                        Choose a local project to begin
                       </button>
-                      <button
-                        onClick={() =>
-                          setPrompt(
-                            "Review this project for maintainability and suggest improvements without changing files.",
-                          )
-                        }
-                      >
-                        <Terminal size={18} />
-                        <span>
-                          <strong>Review the code</strong>
-                          <small>Find improvements</small>
-                        </span>
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
+                    )}
                   </div>
                 ) : (
                   <div className="messages">
@@ -1142,86 +1239,164 @@ function App() {
                   />
                   <div className="composer-actions">
                     <div className="provider-chip">
-                      <button
-                        className="project-chip"
-                        title="Choose project"
-                        onClick={openWorkspace}
-                      >
-                        <FolderOpen size={14} /> {workspace || "Choose project"}
-                      </button>
-                      <select
-                        aria-label="Agent provider"
-                        value="codex"
-                        onChange={(e) => {
-                          if (e.target.value === "claude")
-                            setTerminalVisible(true);
-                        }}
+                      <ComposerPopover
+                        id="provider-menu"
+                        label="Agent provider"
+                        open={composerMenu === "provider"}
+                        onToggle={() => toggleComposerMenu("provider")}
+                        onClose={() => setComposerMenu(null)}
                         disabled={running || discovering || terminalActive}
+                        trigger={
+                          <>
+                            Codex <ChevronDown size={14} />
+                          </>
+                        }
                       >
-                        <option value="codex">Codex</option>
-                        <option
-                          value="claude"
-                          disabled={!native || !workspace || !claude?.installed}
-                        >
-                          Claude Code terminal
-                        </option>
-                      </select>
-                      <select
-                        aria-label="Agent access"
-                        value={writable ? "write" : "read"}
+                        <div className="composer-menu-section">
+                          <small>Agent</small>
+                          <button
+                            className="composer-menu-item"
+                            onClick={() => setComposerMenu(null)}
+                          >
+                            <Code2 size={15} /> Codex{" "}
+                            <Check size={14} className="menu-check" />
+                          </button>
+                          <button
+                            className="composer-menu-item"
+                            disabled={
+                              !native || !workspace || !claude?.installed
+                            }
+                            onClick={() => {
+                              setComposerMenu(null);
+                              setTerminalVisible(true);
+                            }}
+                          >
+                            <Terminal size={15} /> Claude Code terminal
+                          </button>
+                        </div>
+                      </ComposerPopover>
+                      <ComposerPopover
+                        id="model-menu"
+                        label="Codex model and reasoning"
+                        open={composerMenu === "model"}
+                        onToggle={() => toggleComposerMenu("model")}
+                        onClose={() => setComposerMenu(null)}
                         disabled={running || discovering}
-                        onChange={(e) =>
-                          setWritable(e.target.value === "write")
+                        className="model-popover"
+                        trigger={
+                          <>
+                            <Code2 size={15} />{" "}
+                            {selectedModel?.name ?? "CLI default"}{" "}
+                            <span className="composer-trigger-muted">
+                              {effort ?? "Default effort"}
+                            </span>
+                            <ChevronDown size={14} />
+                          </>
                         }
                       >
-                        <option value="read">Read-only · ask</option>
-                        <option value="write">Workspace write · ask</option>
-                      </select>
-                      <select
-                        aria-label="Codex model"
-                        value={model ?? ""}
-                        disabled={running || discovering}
-                        onChange={(e) => {
-                          setModel(e.target.value || null);
-                          setEffort(null);
-                        }}
-                      >
-                        <option value="">CLI default</option>
-                        {models.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="Reasoning effort"
-                        value={effort ?? ""}
-                        disabled={
-                          running || discovering || modelEfforts.length === 0
-                        }
-                        onChange={(e) => setEffort(e.target.value || null)}
-                      >
-                        <option value="">CLI default effort</option>
-                        {modelEfforts.map((e) => (
-                          <option key={e} value={e}>
-                            {e}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        className="icon-button"
-                        title="Discover models"
-                        onClick={listModels}
-                        disabled={
-                          !native ||
-                          !workspace ||
-                          !codex?.installed ||
-                          running ||
-                          discovering
-                        }
-                      >
-                        <RefreshCw size={13} />
-                      </button>
+                        <div className="model-menu-layout">
+                          <div className="model-menu-models">
+                            <input
+                              autoFocus
+                              className="composer-menu-search"
+                              aria-label="Search models"
+                              placeholder="Search models…"
+                              value={modelQuery}
+                              onChange={(e) => setModelQuery(e.target.value)}
+                            />
+                            <div className="composer-menu-scroll">
+                              {"CLI default"
+                                .toLowerCase()
+                                .includes(modelQuery.toLowerCase()) && (
+                                <button
+                                  className="composer-menu-item"
+                                  onClick={() => {
+                                    setModel(null);
+                                    setEffort(null);
+                                  }}
+                                >
+                                  <span>CLI default</span>
+                                  {!model && (
+                                    <Check size={14} className="menu-check" />
+                                  )}
+                                </button>
+                              )}
+                              {models
+                                .filter((m) =>
+                                  m.name
+                                    .toLowerCase()
+                                    .includes(modelQuery.toLowerCase()),
+                                )
+                                .map((m) => (
+                                  <button
+                                    key={m.id}
+                                    className="composer-menu-item"
+                                    onClick={() => {
+                                      setModel(m.id);
+                                      setEffort(null);
+                                    }}
+                                  >
+                                    <Code2 size={15} />
+                                    <span>{m.name}</span>
+                                    {model === m.id && (
+                                      <Check size={14} className="menu-check" />
+                                    )}
+                                  </button>
+                                ))}
+                              {models.length === 0 && (
+                                <p className="composer-menu-help">
+                                  Load the installed CLI catalog to choose a
+                                  model.
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              className="composer-menu-item composer-menu-add"
+                              onClick={() => void listModels()}
+                              disabled={
+                                !native ||
+                                !workspace ||
+                                !codex?.installed ||
+                                discovering
+                              }
+                            >
+                              <RefreshCw size={14} />{" "}
+                              {discovering
+                                ? "Loading…"
+                                : "Load available models"}
+                            </button>
+                          </div>
+                          <div className="model-menu-efforts">
+                            <small>Reasoning</small>
+                            <button
+                              className="composer-menu-item"
+                              onClick={() => setEffort(null)}
+                            >
+                              CLI default{" "}
+                              {!effort && (
+                                <Check size={14} className="menu-check" />
+                              )}
+                            </button>
+                            {modelEfforts.map((value) => (
+                              <button
+                                key={value}
+                                className="composer-menu-item"
+                                onClick={() => setEffort(value)}
+                              >
+                                {value}
+                                {effort === value && (
+                                  <Check size={14} className="menu-check" />
+                                )}
+                              </button>
+                            ))}
+                            {modelEfforts.length === 0 && (
+                              <p className="composer-menu-help">
+                                Effort options come from the selected model.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </ComposerPopover>
                     </div>
                     {running ? (
                       <button className="primary" onClick={cancel}>
@@ -1243,6 +1418,82 @@ function App() {
                       </button>
                     )}
                   </div>
+                </div>
+                <div className="composer-context">
+                  <ComposerPopover
+                    id="project-footer-menu"
+                    label="Choose project"
+                    open={composerMenu === "project-footer"}
+                    onToggle={() => toggleComposerMenu("project-footer")}
+                    onClose={() => setComposerMenu(null)}
+                    disabled={
+                      running || discovering || terminalActive || loadingSession
+                    }
+                    trigger={
+                      <>
+                        <FolderOpen size={14} /> {workspace || "Choose project"}{" "}
+                        <ChevronDown size={13} />
+                      </>
+                    }
+                  >
+                    {projectOptions}
+                  </ComposerPopover>
+                  <ComposerPopover
+                    id="access-menu"
+                    label="Agent access"
+                    className="access-popover"
+                    open={composerMenu === "access"}
+                    onToggle={() => toggleComposerMenu("access")}
+                    onClose={() => setComposerMenu(null)}
+                    disabled={running || discovering}
+                    trigger={
+                      <>
+                        {writable ? (
+                          <Pencil size={14} />
+                        ) : (
+                          <LockKeyhole size={14} />
+                        )}{" "}
+                        {writable ? "Workspace write" : "Read-only"}{" "}
+                        <ChevronDown size={13} />
+                      </>
+                    }
+                  >
+                    <div className="composer-menu-section">
+                      <small>Codex permissions</small>
+                      <button
+                        className="composer-menu-item"
+                        onClick={() => {
+                          setWritable(false);
+                          setComposerMenu(null);
+                        }}
+                      >
+                        <LockKeyhole size={16} />
+                        <span>
+                          <strong>Read-only</strong>
+                          <small>Review code; ask before actions.</small>
+                        </span>
+                        {!writable && (
+                          <Check size={14} className="menu-check" />
+                        )}
+                      </button>
+                      <button
+                        className="composer-menu-item"
+                        onClick={() => {
+                          setWritable(true);
+                          setComposerMenu(null);
+                        }}
+                      >
+                        <Pencil size={16} />
+                        <span>
+                          <strong>Workspace write</strong>
+                          <small>
+                            Allow scoped edits; approval requests remain.
+                          </small>
+                        </span>
+                        {writable && <Check size={14} className="menu-check" />}
+                      </button>
+                    </div>
+                  </ComposerPopover>
                 </div>
                 <div className="composer-note">
                   Agents can make mistakes. Review their work and approval

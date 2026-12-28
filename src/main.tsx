@@ -20,7 +20,6 @@ import {
   Send,
   Square,
   Terminal,
-  GitBranch,
   PanelLeft,
   Code2,
   MessageSquare,
@@ -41,6 +40,7 @@ import {
   type AgentEvent,
   type Approval,
   type SessionInfo,
+  type SessionStatus,
   type Model,
   type Message,
   mergeAgentMessage,
@@ -55,6 +55,16 @@ import "./styles.css";
 import mateMark from "../design-system/mate.svg";
 import { normalizeTheme, useTheme } from "./theme";
 type Buffer = { path: string; original: string; text: string };
+const readSize = (key: string, fallback: number, min: number, max: number) => {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) && value >= min && value <= max
+      ? value
+      : fallback;
+  } catch {
+    return fallback;
+  }
+};
 const providerNames: Record<string, string> = {
   codex: "Codex",
   claude: "Claude Code",
@@ -84,8 +94,13 @@ function App() {
   const [terminalActive, setTerminalActive] = useState(false);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
+  const [loadingSession, setLoadingSession] = useState(false);
+  const [archiveQuery, setArchiveQuery] = useState<string | null>(null);
+  const [renameSession, setRenameSession] = useState(false);
+  const [sessionTitle, setSessionTitle] = useState("");
   const [models, setModels] = useState<Model[]>([]);
   const [model, setModel] = useState<string | null>(null);
+  const [effort, setEffort] = useState<string | null>(null);
   const [discovering, setDiscovering] = useState(false);
   const [writable, setWritable] = useState(false);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -110,10 +125,66 @@ function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [mobilePane, setMobilePane] = useState<"agent" | "editor">("agent");
   const [sidebar, setSidebar] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(() =>
+    readSize("mate-sidebar-width", 226, 170, 420),
+  );
+  const [editorWidth, setEditorWidth] = useState(() =>
+    readSize("mate-editor-width", 620, 320, 1400),
+  );
+  const [explorerHeight, setExplorerHeight] = useState(() =>
+    readSize("mate-explorer-height", 185, 100, 600),
+  );
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const editorBodyRef = useRef<HTMLDivElement>(null);
   const runId = useRef("");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const selectedSessionInfo = sessions.find((s) => s.id === selectedSession);
   const dirty = !!buffer && buffer.text !== buffer.original;
   const anyDirty = buffers.some((b) => b.text !== b.original);
+  useEffect(() => {
+    try {
+      localStorage.setItem("mate-sidebar-width", String(sidebarWidth));
+      localStorage.setItem("mate-editor-width", String(editorWidth));
+      localStorage.setItem("mate-explorer-height", String(explorerHeight));
+    } catch {
+      /* layout still works without persistence */
+    }
+  }, [sidebarWidth, editorWidth, explorerHeight]);
+  const resize = (
+    part: "sidebar" | "editor" | "explorer",
+    event: React.PointerEvent,
+  ) => {
+    event.preventDefault();
+    const move = (e: PointerEvent) => {
+      const layout = layoutRef.current?.getBoundingClientRect();
+      const body = editorBodyRef.current?.getBoundingClientRect();
+      if (part === "sidebar" && layout)
+        setSidebarWidth(Math.max(170, Math.min(420, e.clientX - layout.left)));
+      if (part === "editor" && layout)
+        setEditorWidth(
+          Math.max(
+            320,
+            Math.min(
+              layout.width - (sidebar ? sidebarWidth : 0) - 340,
+              layout.right - e.clientX,
+            ),
+          ),
+        );
+      if (part === "explorer" && body)
+        setExplorerHeight(
+          Math.max(100, Math.min(body.height - 160, e.clientY - body.top)),
+        );
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop, { once: true });
+    window.addEventListener("pointercancel", stop, { once: true });
+  };
   const status = (text: string, failed = false) => {
     setNotice(text);
     setError(failed);
@@ -167,18 +238,60 @@ function App() {
       setDiscovering(false);
     }
   };
-  const selectSession = (id: string | null) => {
-    if (running || discovering || terminalActive) return;
+  const selectSession = async (id: string | null) => {
+    if (running || discovering || terminalActive || loadingSession) return;
+    if (anyDirty && !confirm("Discard unsaved edits?")) return;
+    if (prompt.trim() && !confirm("Discard the unsent message?")) return;
+    setLoadingSession(true);
+    let historyUnavailable = false;
+    try {
+      if (id) {
+        const project = await api.openSession(id);
+        setWorkspace(project.name);
+        setNodes({});
+        setExpanded(new Set());
+        setSelectedEntry(null);
+        setBuffers([]);
+        setActivePath(null);
+        await refresh();
+        try {
+          setMessages(await api.history(id));
+        } catch (e) {
+          setMessages([]);
+          catchError(e);
+          historyUnavailable = true;
+        }
+      } else {
+        setMessages([]);
+      }
+    } catch (e) {
+      catchError(e);
+      return;
+    } finally {
+      setLoadingSession(false);
+    }
     setTerminalVisible(false);
     setSelectedSession(id);
-    setMessages([]);
     setApprovals([]);
     setPrompt("");
-    status(
-      id
-        ? "Saved thread selected; history loads on next turn"
-        : "New thread ready",
-    );
+    if (!historyUnavailable)
+      status(id ? "Session opened" : "New session ready");
+  };
+  const updateSelectedSession = async (changes: {
+    title?: string;
+    status?: SessionStatus;
+    archived?: boolean;
+  }) => {
+    if (!selectedSession) return;
+    try {
+      await api.updateSession(selectedSession, changes);
+      await refreshSessions();
+      if (changes.archived) await selectSession(null);
+      setRenameSession(false);
+      status("Session updated");
+    } catch (e) {
+      catchError(e);
+    }
   };
   const decide = async (
     token: string,
@@ -194,6 +307,7 @@ function App() {
   useEffect(() => {
     if (!native) void refresh();
     void detect();
+    void refreshSessions();
   }, []);
   useEffect(() => {
     let dispose: (() => void) | undefined;
@@ -274,6 +388,13 @@ function App() {
         : 0;
   }, [messages]);
   useEffect(() => {
+    const field = promptRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight, 220)}px`;
+    field.style.overflowY = field.scrollHeight > 220 ? "auto" : "hidden";
+  }, [prompt, terminalVisible]);
+  useEffect(() => {
     setDiskChanged(false);
     if (!native || !buffer) return;
     let alive = true;
@@ -310,10 +431,10 @@ function App() {
       if (w) {
         setWorkspace(w.name);
         setSelectedSession(null);
-        setSessions([]);
         setApprovals([]);
         setModels([]);
         setModel(null);
+        setEffort(null);
         setWritable(false);
         setTerminalVisible(false);
         void refreshSessions();
@@ -538,6 +659,7 @@ function App() {
       running ||
       discovering ||
       terminalActive ||
+      loadingSession ||
       !prompt.trim() ||
       !workspace
     )
@@ -563,7 +685,7 @@ function App() {
     setPrompt("");
     setRunning(true);
     try {
-      await api.start(value, id, selectedSession, model, writable);
+      await api.start(value, id, selectedSession, model, effort, writable);
     } catch (e) {
       setRunning(false);
       catchError(e);
@@ -618,6 +740,35 @@ function App() {
     ));
   }
   const codex = providers.find((p) => p.id === "codex");
+  const claude = providers.find((p) => p.id === "claude");
+  const modelEfforts =
+    (models.find((m) => m.id === model) ?? models.find((m) => m.default))
+      ?.efforts ?? [];
+  const visibleSessions = sessions.filter((s) => !s.archived);
+  const archivedSessions = sessions.filter(
+    (s) =>
+      s.archived &&
+      (s.title + " " + s.project)
+        .toLowerCase()
+        .includes((archiveQuery ?? "").toLowerCase()),
+  );
+  const statusOf = (s: SessionInfo): SessionStatus =>
+    s.id === selectedSession && running ? "in_progress" : s.status;
+  const sessionRow = (s: SessionInfo) => (
+    <button
+      key={s.id}
+      className={"thread " + (selectedSession === s.id ? "active" : "")}
+      disabled={running || discovering || terminalActive || loadingSession}
+      onClick={() => void selectSession(s.id)}
+    >
+      <MessageSquare size={15} />
+      <span>
+        <strong>{s.title}</strong>
+        <small>{s.project} · Codex</small>
+      </span>
+      {selectedSession === s.id && <i className="thread-dot" />}
+    </button>
+  );
   return (
     <div className="app">
       <header className="title-bar">
@@ -630,9 +781,11 @@ function App() {
         </div>
         <div className="top-location">
           <FolderOpen size={15} />
-          <span>{workspace || "No workspace selected"}</span>
+          <span>{workspace || "Choose a project"}</span>
           <ChevronRight size={13} />
-          <span className="dim">Working tree</span>
+          <span className="dim">
+            {selectedSessionInfo?.title ?? "New session"}
+          </span>
         </div>
         <div className="title-actions">
           <span className="local">
@@ -667,39 +820,25 @@ function App() {
           native Mate app for real filesystem and Codex.
         </div>
       )}
-      <div className="workspace-layout">
+      <div
+        className={"workspace-layout " + (!workspace ? "starting" : "")}
+        ref={layoutRef}
+        style={
+          {
+            "--sidebar-width": `${sidebarWidth}px`,
+            "--editor-width": `${editorWidth}px`,
+          } as React.CSSProperties
+        }
+      >
         {sidebar && (
           <aside className="sidebar">
-            <div className="pane-heading">
-              <span>WORKSPACES</span>
-              <button
-                className="icon-button"
-                title="Open folder"
-                onClick={openWorkspace}
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-            <button className="workspace-card" onClick={openWorkspace}>
-              <div className="workspace-icon">
-                <FolderOpen size={19} />
-              </div>
-              <span>
-                <strong>{workspace || "Open a workspace"}</strong>
-                <small>
-                  {workspace ? "Local project" : "Select a folder on disk"}
-                </small>
-              </span>
-              <ChevronDown size={14} />
-            </button>
-            <div className="sidebar-separator" />
             <div className="pane-heading">
               <span>SESSIONS</span>
               <button
                 className="icon-button"
-                title="New Codex thread"
+                title="New session"
                 disabled={running || discovering || terminalActive}
-                onClick={() => selectSession(null)}
+                onClick={() => void selectSession(null)}
               >
                 <Plus size={15} />
               </button>
@@ -708,34 +847,54 @@ function App() {
               <button
                 className={"thread " + (!selectedSession ? "active" : "")}
                 disabled={running || discovering || terminalActive}
-                onClick={() => selectSession(null)}
+                onClick={() => void selectSession(null)}
               >
-                <MessageSquare size={16} />
+                <Plus size={16} />
                 <span>
-                  <strong>New thread</strong>
-                  <small>Local · Codex</small>
+                  <strong>New session</strong>
+                  <small>{workspace || "Choose a project"}</small>
                 </span>
-                {!selectedSession && <i className="thread-dot" />}
               </button>
-              {sessions.map((s) => (
-                <button
-                  key={s.id}
-                  className={
-                    "thread " + (selectedSession === s.id ? "active" : "")
-                  }
-                  disabled={running || discovering || terminalActive}
-                  onClick={() => selectSession(s.id)}
-                >
-                  <MessageSquare size={15} />
-                  <span>
-                    <strong>{s.title}</strong>
-                    <small>
-                      {new Date(s.created * 1000).toLocaleDateString()}
-                    </small>
-                  </span>
-                  {selectedSession === s.id && <i className="thread-dot" />}
-                </button>
-              ))}
+              {(["in_progress", "waiting_user", "completed"] as const).map(
+                (group) => {
+                  const items = visibleSessions.filter(
+                    (s) => statusOf(s) === group,
+                  );
+                  return items.length ? (
+                    <div className="session-group" key={group}>
+                      <div className="session-group-title">
+                        {
+                          {
+                            in_progress: "In progress",
+                            waiting_user: "Waiting for you",
+                            completed: "Completed",
+                          }[group]
+                        }
+                      </div>
+                      {items.map(sessionRow)}
+                    </div>
+                  ) : null;
+                },
+              )}
+              <button
+                className="archive-toggle"
+                onClick={() =>
+                  setArchiveQuery(archiveQuery === null ? "" : null)
+                }
+              >
+                Archived sessions
+              </button>
+              {archiveQuery !== null && (
+                <div className="archive-search">
+                  <input
+                    aria-label="Search archived sessions"
+                    placeholder="Search archived sessions"
+                    value={archiveQuery}
+                    onChange={(e) => setArchiveQuery(e.target.value)}
+                  />
+                  {archivedSessions.map(sessionRow)}
+                </div>
+              )}
             </div>
             <div className="sidebar-bottom">
               <div className="argentina">
@@ -743,58 +902,117 @@ function App() {
               </div>
               <button className="secondary open-bottom" onClick={openWorkspace}>
                 <FolderOpen size={15} />{" "}
-                {workspace ? "Change workspace" : "Open folder"}
+                {workspace ? `Project: ${workspace}` : "Choose project"}
               </button>
             </div>
           </aside>
         )}
+        {sidebar && (
+          <div
+            className="pane-resizer vertical"
+            role="separator"
+            tabIndex={0}
+            aria-label="Resize sessions panel"
+            aria-orientation="vertical"
+            aria-valuenow={Math.round(sidebarWidth)}
+            aria-valuemin={170}
+            aria-valuemax={420}
+            onPointerDown={(e) => resize("sidebar", e)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft")
+                setSidebarWidth(Math.max(170, sidebarWidth - 20));
+              if (e.key === "ArrowRight")
+                setSidebarWidth(Math.min(420, sidebarWidth + 20));
+            }}
+          />
+        )}
         <main
           className={
-            "agent-pane " + (mobilePane === "editor" ? "mobile-hidden" : "")
+            "agent-pane " +
+            (!selectedSession && messages.length === 0 ? "landing " : "") +
+            (mobilePane === "editor" ? "mobile-hidden" : "")
           }
         >
           <div className="pane-top">
             <button
               className="icon-button"
-              title="Toggle workspaces"
+              title="Toggle sessions"
               onClick={() => setSidebar(!sidebar)}
             >
               <PanelLeft size={17} />
             </button>
             <div>
-              <h2>{terminalVisible ? "Claude Code" : "Agent session"}</h2>
+              <h2>
+                {terminalVisible
+                  ? "Claude Code"
+                  : (selectedSessionInfo?.title ?? "New session")}
+              </h2>
               <small>
-                {selectedSession
-                  ? "Resumable local thread"
-                  : "One workspace, your own tools"}
+                {(selectedSessionInfo?.project ?? workspace) ||
+                  "Choose a project to begin"}
               </small>
             </div>
+            {selectedSessionInfo && !running && !terminalActive && (
+              <div className="session-controls">
+                <select
+                  aria-label="Session status"
+                  value={selectedSessionInfo.status}
+                  onChange={(e) =>
+                    void updateSelectedSession({
+                      status: e.target.value as SessionStatus,
+                    })
+                  }
+                >
+                  <option value="in_progress">In progress</option>
+                  <option value="waiting_user">Waiting for you</option>
+                  <option value="completed">Completed</option>
+                </select>
+                <button
+                  className="icon-button"
+                  title="Rename session"
+                  onClick={() => {
+                    setSessionTitle(selectedSessionInfo.title);
+                    setRenameSession(true);
+                  }}
+                >
+                  Rename
+                </button>
+                <button
+                  className="icon-button"
+                  title={
+                    selectedSessionInfo.archived
+                      ? "Restore session"
+                      : "Archive session"
+                  }
+                  onClick={() =>
+                    void updateSelectedSession({
+                      archived: !selectedSessionInfo.archived,
+                    })
+                  }
+                >
+                  {selectedSessionInfo.archived ? "Restore" : "Archive"}
+                </button>
+              </div>
+            )}
             <span className="subtle-badge">
               <i /> {running || terminalActive ? "Running" : "Idle"}
             </span>
           </div>
-          <div className="agent-mode">
-            <button
-              className={!terminalVisible ? "mode-selected" : ""}
-              disabled={terminalActive}
-              onClick={() => setTerminalVisible(false)}
-            >
-              Codex chat
-            </button>
-            <button
-              className={terminalVisible ? "mode-selected" : ""}
-              disabled={
-                running ||
-                discovering ||
-                !native ||
-                !workspace ||
-                !providers.find((p) => p.id === "claude")?.installed
-              }
-              onClick={() => setTerminalVisible(true)}
-            >
-              Claude terminal
-            </button>
-          </div>
+          {terminalVisible && (
+            <div className="terminal-back">
+              <button
+                className="secondary"
+                disabled={terminalActive}
+                onClick={() => setTerminalVisible(false)}
+              >
+                Back to Codex conversation
+              </button>
+              <span>
+                Claude runs in its own terminal; this conversation is not
+                forwarded.
+              </span>
+            </div>
+          )}
           {terminalVisible ? (
             <Suspense
               fallback={
@@ -814,16 +1032,15 @@ function App() {
                     <div className="welcome-mark">
                       <img src={mateMark} alt="" />
                     </div>
-                    <p className="overline">YOUR CODING COMPANION</p>
+                    <p className="overline">START A SESSION</p>
                     <h1>
-                      Let's build
+                      What are we
                       <br />
-                      something<span>.</span>
+                      working on<span>?</span>
                     </h1>
                     <p>
-                      Ask Codex to explore your project, or take control
-                      yourself in the editor. Mate has no cloud backend. Prompts
-                      and workspace context can be sent to your chosen provider.
+                      Choose a local project, select an agent and describe the
+                      task.
                     </p>
                     <div className="suggestions">
                       <button
@@ -919,6 +1136,7 @@ function App() {
               <div className="composer-wrap">
                 <div className="composer">
                   <textarea
+                    ref={promptRef}
                     aria-label="Agent prompt"
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
@@ -928,13 +1146,35 @@ function App() {
                         void start();
                       }
                     }}
-                    placeholder="Ask about your workspace…"
+                    placeholder="Describe what you'd like to work on…"
                     maxLength={30000}
                   />
                   <div className="composer-actions">
                     <div className="provider-chip">
-                      <span className="provider-icon">C</span>
-                      <b>Codex</b>
+                      <button
+                        className="project-chip"
+                        title="Choose project"
+                        onClick={openWorkspace}
+                      >
+                        <FolderOpen size={14} /> {workspace || "Choose project"}
+                      </button>
+                      <select
+                        aria-label="Agent provider"
+                        value="codex"
+                        onChange={(e) => {
+                          if (e.target.value === "claude")
+                            setTerminalVisible(true);
+                        }}
+                        disabled={running || discovering || terminalActive}
+                      >
+                        <option value="codex">Codex</option>
+                        <option
+                          value="claude"
+                          disabled={!native || !workspace || !claude?.installed}
+                        >
+                          Claude Code terminal
+                        </option>
+                      </select>
                       <select
                         aria-label="Agent access"
                         value={writable ? "write" : "read"}
@@ -943,19 +1183,37 @@ function App() {
                           setWritable(e.target.value === "write")
                         }
                       >
-                        <option value="read">Read-only</option>
-                        <option value="write">Workspace write</option>
+                        <option value="read">Read-only · ask</option>
+                        <option value="write">Workspace write · ask</option>
                       </select>
                       <select
                         aria-label="Codex model"
                         value={model ?? ""}
                         disabled={running || discovering}
-                        onChange={(e) => setModel(e.target.value || null)}
+                        onChange={(e) => {
+                          setModel(e.target.value || null);
+                          setEffort(null);
+                        }}
                       >
                         <option value="">CLI default</option>
                         {models.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Reasoning effort"
+                        value={effort ?? ""}
+                        disabled={
+                          running || discovering || modelEfforts.length === 0
+                        }
+                        onChange={(e) => setEffort(e.target.value || null)}
+                      >
+                        <option value="">CLI default effort</option>
+                        {modelEfforts.map((e) => (
+                          <option key={e} value={e}>
+                            {e}
                           </option>
                         ))}
                       </select>
@@ -996,16 +1254,30 @@ function App() {
                   </div>
                 </div>
                 <div className="composer-note">
-                  {!native
-                    ? "Native app required to run agents."
-                    : !codex?.installed
-                      ? "Install and sign in through the official Codex CLI."
-                      : "Official Codex app-server CLI · Ctrl/⌘ + Enter to send · approvals by request."}
+                  Agents can make mistakes. Review their work and approval
+                  requests before applying changes.
                 </div>
               </div>
             </>
           )}
         </main>
+        <div
+          className="pane-resizer vertical editor-resizer"
+          role="separator"
+          tabIndex={0}
+          aria-label="Resize editor panel"
+          aria-orientation="vertical"
+          aria-valuenow={Math.round(editorWidth)}
+          aria-valuemin={320}
+          aria-valuemax={1400}
+          onPointerDown={(e) => resize("editor", e)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft")
+              setEditorWidth(Math.min(1400, editorWidth + 20));
+            if (e.key === "ArrowRight")
+              setEditorWidth(Math.max(320, editorWidth - 20));
+          }}
+        />
         <section
           className={
             "editor-pane " + (mobilePane === "agent" ? "mobile-hidden" : "")
@@ -1082,8 +1354,8 @@ function App() {
               </button>
             </div>
           </div>
-          <div className="editor-body">
-            <div className="file-tree">
+          <div className="editor-body" ref={editorBodyRef}>
+            <div className="file-tree" style={{ height: explorerHeight }}>
               <div className="explorer-title">
                 <ChevronDown size={14} />
                 <b>EXPLORER</b>
@@ -1100,6 +1372,23 @@ function App() {
                 </div>
               )}
             </div>
+            <div
+              className="pane-resizer horizontal"
+              role="separator"
+              tabIndex={0}
+              aria-label="Resize explorer"
+              aria-orientation="horizontal"
+              aria-valuenow={Math.round(explorerHeight)}
+              aria-valuemin={100}
+              aria-valuemax={600}
+              onPointerDown={(e) => resize("explorer", e)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowUp")
+                  setExplorerHeight(Math.max(100, explorerHeight - 20));
+                if (e.key === "ArrowDown")
+                  setExplorerHeight(Math.min(600, explorerHeight + 20));
+              }}
+            />
             <div className="file-tab">
               {buffers.length ? (
                 <>
@@ -1224,7 +1513,7 @@ function App() {
       </nav>
       <footer className="statusbar">
         <span>
-          <GitBranch size={13} /> {workspace || "No workspace"}{" "}
+          <FolderOpen size={13} /> {workspace || "No project"}{" "}
           <span className="status-divider" />{" "}
           <span className={error ? "error-text" : ""} role="status">
             {error ? <Info size={13} /> : <CheckCircle2 size={13} />} {notice}
@@ -1424,6 +1713,40 @@ function App() {
           <button className="secondary" onClick={detect}>
             <RefreshCw size={14} /> Recheck installed CLIs
           </button>
+        </Modal>
+      )}
+      {renameSession && selectedSessionInfo && (
+        <Modal title="Rename session" onClose={() => setRenameSession(false)}>
+          <label>
+            Session title
+            <input
+              autoFocus
+              maxLength={80}
+              value={sessionTitle}
+              onChange={(e) => setSessionTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter")
+                  void updateSelectedSession({ title: sessionTitle });
+              }}
+            />
+          </label>
+          <div className="modal-actions">
+            <button
+              className="secondary"
+              onClick={() => setRenameSession(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={!sessionTitle.trim()}
+              onClick={() =>
+                void updateSelectedSession({ title: sessionTitle })
+              }
+            >
+              Save title
+            </button>
+          </div>
         </Modal>
       )}
     </div>

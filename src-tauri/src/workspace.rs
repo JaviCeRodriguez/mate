@@ -184,7 +184,7 @@ pub fn resolve(root: &Path, relative: &str, allow_absent_leaf: bool) -> Result<P
     }
     Ok(current)
 }
-fn is_link(meta: &fs::Metadata) -> bool {
+pub(crate) fn is_link(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -317,11 +317,11 @@ pub fn save(root: &Path, relative: &str, original: &str, content: &str) -> Resul
     Ok(())
 }
 #[cfg(not(windows))]
-fn replace(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn replace(from: &Path, to: &Path) -> Result<(), String> {
     fs::rename(from, to).map_err(err)
 }
 #[cfg(windows)]
-fn replace(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn replace(from: &Path, to: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{
         MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,

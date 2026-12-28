@@ -24,6 +24,8 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [ ] First on-demand alpha GitHub prerelease: Windows x64 installer and separate macOS Apple Silicon / Intel DMGs with verified checksums. Signed/notarized production releases remain future work.
 
 ## M2 – Full IDE
+- [x] Session-first landing and project picker, cross-project Codex sidebar with status/archive/search, user title edit, limited on-demand history read, catalog-based effort selection and resizable panels. Native GUI and provider-version checks still pending. See [ADR-006](docs/adr/006-session-first-navigation.md).
+- [ ] Agent-generated titles with explicit inference policy; reviewed Codex-to-Claude conversation handoff; structured Claude chat support; richer permission modes without bypassing approvals.
 - [x] Multiple open text tabs, single-directory create and empty-directory removal, file/folder move and rename, bounded text search, explicit external-change reload and temporary-file replacement save. Core tests and browser preview passed; native GUI validation pending. See [ADR-005](docs/adr/005-m2-workspace-editor.md).
 - [ ] Validate editor changes in native GUI and across target OSes; add real file watchers, conflict resolution, stronger race-safe filesystem handles and explorer truncation reporting.
 - [ ] Git diffs/staging, isolated worktrees, selectable terminal, language servers.

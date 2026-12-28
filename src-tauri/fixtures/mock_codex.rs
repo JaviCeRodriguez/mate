@@ -19,6 +19,8 @@ fn main() {
             send(
                 r#"{"id":2,"result":{"thread":{"id":"mock-thread","turns":[{"id":"first","items":[{"id":"previous","type":"agentMessage","text":"Prior message"}]}]},"sandbox":{"type":"readOnly"},"approvalPolicy":"on-request","approvalsReviewer":"user"}}"#,
             );
+        } else if line.contains(r#""method":"thread/read""#) {
+            send(r#"{"id":2,"result":{"thread":{"id":"mock-thread","turns":[{"id":"first","items":[{"id":"previous","type":"agentMessage","text":"Prior message"}]}]}}}"#);
         } else if line.contains(r#""method":"turn/start""#) {
             send(r#"{"id":3,"result":{"turn":{"id":"t","items":[],"status":"inProgress"}}}"#);
             send(

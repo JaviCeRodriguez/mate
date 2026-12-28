@@ -146,7 +146,7 @@ textarea:focus-visible {
   min-width: 0;
 }
 .sidebar {
-  width: 226px;
+  width: var(--sidebar-width, 226px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -395,7 +395,7 @@ textarea:focus-visible {
   border-color: var(--mate-accent);
 }
 .composer textarea {
-  resize: vertical;
+  resize: none;
   background: transparent;
   border: 0;
   width: 100%;
@@ -495,8 +495,12 @@ textarea:focus-visible {
 .editor-pane {
   display: flex;
   flex-direction: column;
-  flex: 1 1 53%;
-  min-width: 380px;
+  flex: 0 0
+    min(
+      var(--editor-width, 620px),
+      calc(100% - var(--sidebar-width, 226px) - 350px)
+    );
+  min-width: 320px;
   border-left: 1px solid var(--border);
   background: var(--mate-surface);
 }
@@ -514,9 +518,9 @@ textarea:focus-visible {
   flex: 1;
 }
 .file-tree {
-  height: 185px;
-  min-height: 140px;
-  max-height: 32%;
+  flex: 0 0 auto;
+  min-height: 100px;
+  max-height: calc(100% - 160px);
   overflow: auto;
   border-bottom: 1px solid var(--border);
   background: var(--mate-bg);
@@ -1046,6 +1050,124 @@ button,
 .search-results span {
   color: var(--mate-muted);
   overflow-wrap: anywhere;
+}
+.pane-resizer {
+  flex: none;
+  background: var(--mate-line);
+  touch-action: none;
+  position: relative;
+  z-index: 2;
+}
+.pane-resizer.vertical {
+  width: 5px;
+  cursor: col-resize;
+}
+.pane-resizer.horizontal {
+  height: 5px;
+  cursor: row-resize;
+}
+.pane-resizer:hover,
+.pane-resizer:focus-visible {
+  background: var(--mate-accent);
+  outline: 0;
+}
+.workspace-layout.starting .editor-pane,
+.workspace-layout.starting .editor-resizer {
+  display: none;
+}
+.agent-pane.landing .agent-content {
+  flex: 0 1 auto;
+  margin-top: auto;
+}
+.agent-pane.landing .composer-wrap {
+  width: min(100%, 820px);
+  margin: 0 auto auto;
+}
+.agent-pane.landing .welcome {
+  margin-top: 10px;
+}
+.project-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--mate-surface);
+  color: var(--mate-text);
+  border: 1px solid var(--mate-line);
+  border-radius: var(--mate-radius-sm);
+  padding: 5px 7px;
+  font-size: 11px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-group-title {
+  padding: 14px 8px 5px;
+  color: var(--mate-muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.archive-toggle {
+  width: 100%;
+  text-align: left;
+  margin-top: 12px;
+  padding: 9px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--mate-muted);
+  font-size: 11px;
+}
+.archive-search input {
+  width: 100%;
+  border: 1px solid var(--mate-line);
+  border-radius: var(--mate-radius-sm);
+  padding: 7px;
+  background: var(--mate-surface);
+  color: var(--mate-text);
+}
+.session-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.session-controls select {
+  max-width: 120px;
+  background: var(--mate-raised);
+  color: var(--mate-text);
+  border: 1px solid var(--mate-line);
+  border-radius: var(--mate-radius-sm);
+  font-size: 10px;
+  padding: 4px;
+}
+.session-controls .icon-button {
+  font-size: 10px;
+}
+.session-controls + .subtle-badge {
+  margin-left: 0;
+}
+.terminal-back {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--mate-line);
+  color: var(--mate-muted);
+  font-size: 11px;
+}
+@media (max-width: 900px) {
+  .pane-resizer.vertical {
+    display: none;
+  }
+  .sidebar {
+    width: 172px;
+  }
+  .editor-pane {
+    flex: 1 1 53%;
+    min-width: 0;
+  }
 }
 @media (max-width: 600px) {
   .brand {

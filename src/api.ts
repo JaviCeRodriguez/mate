@@ -9,8 +9,21 @@ export type Approval = {
   details: string;
   allow: boolean;
 };
-export type SessionInfo = { id: string; title: string; created: number };
-export type Model = { id: string; name: string; default: boolean };
+export type SessionStatus = "in_progress" | "waiting_user" | "completed";
+export type SessionInfo = {
+  id: string;
+  title: string;
+  created: number;
+  project: string;
+  status: SessionStatus;
+  archived: boolean;
+};
+export type Model = {
+  id: string;
+  name: string;
+  default: boolean;
+  efforts: string[];
+};
 export type Message = {
   kind: "user" | "message" | "status" | "error";
   text: string;
@@ -251,12 +264,26 @@ export const api = {
           { id: "claude", installed: false, runnable: false },
         ],
   sessions: async () => (native ? invoke<SessionInfo[]>("list_sessions") : []),
+  history: async (id: string): Promise<Message[]> =>
+    native ? invoke<Message[]>("read_session_history", { id }) : [],
+  openSession: async (id: string) =>
+    native
+      ? invoke<{ name: string }>("open_saved_session", { id })
+      : Promise.reject(Error("Native desktop required")),
+  updateSession: async (
+    id: string,
+    changes: { title?: string; status?: SessionStatus; archived?: boolean },
+  ) =>
+    native
+      ? invoke<SessionInfo>("update_session", { id, ...changes })
+      : Promise.reject(Error("Native desktop required")),
   models: async () => (native ? invoke<Model[]>("discover_models") : []),
   start: async (
     prompt: string,
     runId: string,
     sessionId: string | null,
     model: string | null,
+    effort: string | null,
     writable: boolean,
   ) => {
     if (!native) throw Error("Agent requires desktop and official Codex login");
@@ -265,6 +292,7 @@ export const api = {
       runId,
       sessionId,
       model,
+      effort,
       writable,
     });
   },

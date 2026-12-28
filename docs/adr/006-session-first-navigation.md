@@ -1,0 +1,14 @@
+# ADR 006 – Session-first navigation
+
+Status: Accepted for local alpha; provider handoff pending
+Date: 2026-12-28
+
+Mate starts with a task composer and local project choice. The sidebar lists Codex sessions across previously chosen projects, grouped by `in_progress`, `waiting_user`, and `completed`. Archive is a separate flag; archived sessions leave the main list and remain searchable. Status and title can be changed by the user. A running turn is shown as in progress, and a finished turn defaults to waiting for the user. Completion is a user decision, not inferred from one turn ending.
+
+Session metadata stays in app data: provider thread ID, canonical project root, neutral or user-edited title, state and archive flag. Legacy metadata loads with waiting-user and unarchived defaults. Mate still does not store prompt or terminal transcripts. The neutral default title remains until the user renames it; automatically asking an agent for a title would create an additional inference task and needs its own opt-in design. Reopening a saved session resolves its previously selected canonical root from local metadata, verifies it still exists, and reads limited recent history from the official Codex app-server with `thread/read`. This starts a supervised local CLI process but no turn. The UI retains the history only in memory. Older CLI versions may not support this request; the session remains selectable and a later turn can still resume it.
+
+The composer exposes the installed Codex model catalog and only the reasoning effort options advertised by that catalog. It sends a selected model/effort with `turn/start`; no model listing or paid turn runs without user action. Permission modes remain read-only or workspace-write, with native one-off approvals and network off. Full access and approval bypass are not added under the current security contract. Claude Code remains its unmodified native PTY, selected from the provider control. It does not inherit a Codex conversation or receive an automatic summary. A structured cross-provider handoff requires explicit preview and send controls, transcript scoping and provider capability validation before implementation.
+
+Sidebar, editor and explorer sizes are adjusted with pointer or keyboard separators and stored as non-sensitive local UI preferences. This introduces no new file or child-process authority. The selected project root remains a Rust capability; renderer paths cannot choose an arbitrary root. See [ADR 003](003-filesystem.md) and [ADR 004](004-agent-session-engine.md).
+
+The session navigation follows the interaction pattern documented by [T3 Code's composer](https://github.com/pingdotgg/t3code/blob/main/docs/user/composer.md). Its [permission modes](https://github.com/pingdotgg/t3code/blob/main/docs/user/permission-modes.md) are a product reference, not Mate's permission implementation or defaults.

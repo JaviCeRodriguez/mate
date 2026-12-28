@@ -116,11 +116,35 @@ fn get_providers() -> Vec<provider::Provider> {
     provider::providers()
 }
 #[tauri::command]
-fn list_sessions(
+fn list_sessions(app: AppHandle) -> Result<Vec<sessions::SessionInfo>, String> {
+    Ok(sessions::list_all(&storage(&app)?))
+}
+#[tauri::command]
+fn open_saved_session(
     app: AppHandle,
     state: State<MateState>,
-) -> Result<Vec<sessions::SessionInfo>, String> {
-    Ok(sessions::list(&storage(&app)?, &root(&state)?))
+    id: String,
+) -> Result<WorkspaceInfo, String> {
+    if state.run.lock().map_err(|e| e.to_string())?.is_some() {
+        return Err("Stop active provider before switching projects".into());
+    }
+    let selected = sessions::root_for_session(&storage(&app)?, &id)?;
+    let name = selected
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Project".into());
+    *state.root.lock().map_err(|e| e.to_string())? = Some(selected);
+    Ok(WorkspaceInfo { name })
+}
+#[tauri::command]
+fn update_session(
+    app: AppHandle,
+    id: String,
+    title: Option<String>,
+    status: Option<sessions::SessionStatus>,
+    archived: Option<bool>,
+) -> Result<sessions::SessionInfo, String> {
+    sessions::update(&storage(&app)?, &id, title.as_deref(), status, archived)
 }
 #[tauri::command]
 async fn discover_models(app: AppHandle) -> Result<Vec<provider::Model>, String> {
@@ -151,6 +175,40 @@ async fn discover_models(app: AppHandle) -> Result<Vec<provider::Model>, String>
     result?
 }
 #[tauri::command]
+async fn read_session_history(
+    app: AppHandle,
+    id: String,
+) -> Result<Vec<provider::HistoryMessage>, String> {
+    let state = app.state::<MateState>();
+    let dir = storage(&app)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let stored = state.run.clone();
+    let folder;
+    {
+        let mut active = stored.lock().map_err(|e| e.to_string())?;
+        if active.is_some() {
+            return Err("Stop active provider first".into());
+        }
+        folder = root(&state)?;
+        *active = Some(provider::RunControl {
+            id: "history-read".into(),
+            cancel: cancel.clone(),
+            sender: tx,
+            terminal: false,
+        });
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        provider::read_history(&folder, &dir, &id, &cancel)
+    })
+    .await
+    .map_err(|e| e.to_string());
+    if let Ok(mut active) = stored.lock() {
+        *active = None;
+    }
+    result?
+}
+#[tauri::command]
 fn start_agent(
     app: AppHandle,
     state: State<MateState>,
@@ -158,6 +216,7 @@ fn start_agent(
     run_id: String,
     session_id: Option<String>,
     model: Option<String>,
+    effort: Option<String>,
     writable: bool,
 ) -> Result<(), String> {
     if prompt.trim().is_empty()
@@ -169,6 +228,13 @@ fn start_agent(
         || model
             .as_ref()
             .is_some_and(|m| m.is_empty() || m.len() > 128)
+        || effort.as_ref().is_some_and(|e| {
+            e.is_empty()
+                || e.len() > 32
+                || !e
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+        })
     {
         return Err("Invalid prompt, model or session ID".into());
     }
@@ -199,6 +265,7 @@ fn start_agent(
                 session_id,
                 prompt,
                 model,
+                effort,
                 writable,
             },
             cancel,
@@ -326,7 +393,10 @@ pub fn run() {
             delete_file,
             get_providers,
             list_sessions,
+            open_saved_session,
+            update_session,
             discover_models,
+            read_session_history,
             start_agent,
             approve_agent,
             start_terminal,

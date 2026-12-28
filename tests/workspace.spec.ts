@@ -74,3 +74,32 @@ test("tabs, folders, move and search in preview", async ({ page }) => {
     page.getByRole("listitem").filter({ hasText: /docs\/guide.md/ }),
   ).toBeVisible();
 });
+test("session composer grows and panels resize", async ({ page }) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "What are we working on?" }),
+  ).toBeVisible();
+  const prompt = page.getByRole("textbox", { name: "Agent prompt" });
+  const initialHeight = (await prompt.boundingBox())!.height;
+  await prompt.fill(
+    Array.from({ length: 12 }, (_, i) => `Line ${i}`).join("\n"),
+  );
+  const grownHeight = (await prompt.boundingBox())!.height;
+  expect(grownHeight).toBeGreaterThan(initialHeight);
+  expect(grownHeight).toBeLessThanOrEqual(220);
+  const sidebar = page.locator(".sidebar");
+  const before = (await sidebar.boundingBox())!.width;
+  const handle = (await page
+    .getByRole("separator", { name: "Resize sessions panel" })
+    .boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 55, handle.y + 60);
+  await page.mouse.up();
+  expect((await sidebar.boundingBox())!.width).toBeGreaterThan(before);
+  const explorer = page.locator(".file-tree");
+  const oldHeight = (await explorer.boundingBox())!.height;
+  await page.getByRole("separator", { name: "Resize explorer" }).focus();
+  await page.keyboard.press("ArrowDown");
+  expect((await explorer.boundingBox())!.height).toBeGreaterThan(oldHeight);
+});

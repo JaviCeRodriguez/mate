@@ -10,3 +10,11 @@ Use the ignored local folder `manual-test-project` beside this document's parent
 6. If you already have the official Codex CLI installed and signed in, optionally select read-only access and send: `Describe the files in this disposable workspace without changing anything.` Confirm the response streams. This sends the prompt and project context to the selected provider and may use your account quota. The native GUI approval and authenticated resume flows still need explicit observation; use only this disposable project and record the CLI version and outcome without credentials or transcript.
 
 Report the OS, Mate branch/commit, which steps passed, and any visible error. This test does not authorize a release. Packaging and publishing follow a later explicit request.
+
+## Session navigation increment
+
+1. Restart `npm run tauri dev` on `feat/session-first-ui`. The initial view should show **New session**, a project button in the composer, Codex/model/effort/permission controls, and a composer that grows with text up to a maximum height.
+2. Choose `manual-test-project` from the composer. Existing sessions from other previously selected projects should appear in the sidebar with their project names. Open an existing disposable Codex session and confirm the project and recent messages load. The history read may report incompatibility on an older CLI; record that exact outcome.
+3. On a disposable session, rename the title, change its status among **In progress**, **Waiting for you**, and **Completed**, archive it, search under **Archived sessions**, then restore it. No extra model turn should run for these metadata changes.
+4. Drag the separators beside Sessions and the editor, and above the file tabs. Use arrow keys while each separator has focus. Close and reopen the app to check that widths and explorer height persist.
+5. The provider control can open Claude Code's separate terminal when its official CLI is installed. It does not transfer the Codex conversation. Read-only and workspace-write still require Mate's one-off native approvals; full access is not available in this increment.

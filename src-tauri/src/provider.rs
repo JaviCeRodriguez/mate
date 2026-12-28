@@ -153,6 +153,7 @@ pub struct RunOptions {
     pub session_id: Option<String>,
     pub prompt: String,
     pub model: Option<String>,
+    pub effort: Option<String>,
     pub writable: bool,
 }
 pub struct RunControl {
@@ -344,12 +345,16 @@ pub struct Model {
     pub id: String,
     pub name: String,
     pub default: bool,
+    pub efforts: Vec<String>,
 }
 pub fn models(root: &Path, cancel: &AtomicBool) -> Result<Vec<Model>, String> {
     let w = Wire::start(root)?;
     w.handshake(cancel)?;
     w.send(proto::model_list())?;
     let res = w.await_response(2, Duration::from_millis(proto::REQUEST_MS), cancel)?;
+    parse_models(&res)
+}
+fn parse_models(res: &Value) -> Result<Vec<Model>, String> {
     let data = res["data"].as_array().ok_or("Model listing unavailable")?;
     Ok(data
         .iter()
@@ -363,9 +368,47 @@ pub fn models(root: &Path, cancel: &AtomicBool) -> Result<Vec<Model>, String> {
                 id: id.into(),
                 name: proto::clip(m["displayName"].as_str().unwrap_or(id), 100),
                 default: m["isDefault"] == true,
+                efforts: m["supportedReasoningEfforts"]
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| {
+                                item["reasoningEffort"].as_str().or_else(|| item.as_str())
+                            })
+                            .filter(|value| {
+                                value.len() <= 32
+                                    && value.bytes().all(|c| {
+                                        c.is_ascii_alphanumeric() || c == b'-' || c == b'_'
+                                    })
+                            })
+                            .map(str::to_string)
+                            .take(10)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             })
         })
         .take(100)
+        .collect())
+}
+pub fn read_history(
+    root: &Path,
+    dir: &Path,
+    id: &str,
+    cancel: &AtomicBool,
+) -> Result<Vec<HistoryMessage>, String> {
+    let session = sessions::load(dir, root, id)?;
+    let wire = Wire::start(root)?;
+    wire.handshake(cancel)?;
+    wire.send(proto::thread_read(&session.thread_id))?;
+    let res = wire.await_response(2, Duration::from_millis(proto::REQUEST_MS), cancel)?;
+    if res["thread"]["id"] != session.thread_id {
+        return Err("Provider returned a different thread".into());
+    }
+    Ok(proto::history(&res)
+        .into_iter()
+        .map(|(kind, text)| HistoryMessage { kind, text })
         .collect())
 }
 pub fn run(
@@ -467,7 +510,12 @@ fn run_inner(
         return Err("Cancelled before starting turn".into());
     }
     wire.send(proto::turn_request(
-        root_str, &thread_id, &o.prompt, o.writable,
+        root_str,
+        &thread_id,
+        &o.prompt,
+        o.writable,
+        o.model.as_deref(),
+        o.effort.as_deref(),
     ))?;
     let started = Instant::now();
     let mut turn_id: Option<String> = None;
@@ -635,6 +683,12 @@ fn run_inner(
 mod tests {
     use super::*;
     #[test]
+    fn model_catalog_exposes_only_advertised_efforts() {
+        let models = parse_models(&serde_json::json!({"data":[{"model":"test-model","displayName":"Test","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]},{"model":"hidden","hidden":true}]})).unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].efforts, vec!["low", "high"]);
+    }
+    #[test]
     #[ignore = "Requires installed official Codex CLI; isolated handshake only"]
     fn passive_cli_handshake() {
         let home = tempfile::tempdir().unwrap();
@@ -698,6 +752,8 @@ mod tests {
             "mock-thread",
             "mock prompt",
             false,
+            None,
+            None,
         ))
         .unwrap();
         assert_eq!(
@@ -740,12 +796,22 @@ mod tests {
             proto::history(&res),
             vec![("message".into(), "Prior message".into())]
         );
+        second.send(proto::thread_read("mock-thread")).unwrap();
+        let read = second
+            .await_response(2, Duration::from_secs(5), &cancel)
+            .unwrap();
+        assert_eq!(
+            proto::history(&read),
+            vec![("message".into(), "Prior message".into())]
+        );
         second
             .send(proto::turn_request(
                 "test-root",
                 "mock-thread",
                 "next",
                 false,
+                None,
+                None,
             ))
             .unwrap();
         second

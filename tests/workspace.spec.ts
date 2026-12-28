@@ -35,11 +35,26 @@ test("fixture editor create/save/delete via UI", async ({ page }) => {
 });
 test("desktop preview and agent safety", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Explore this codebase" }).click();
-  await expect(page.getByRole("textbox", { name: "Agent prompt" })).toHaveValue(
-    /Explain the structure/,
-  );
+  await page
+    .getByRole("textbox", { name: "Agent prompt" })
+    .fill("Explain this preview project without changing files.");
   await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+  await page.getByRole("button", { name: "Agent provider" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Agent provider" }).getByRole("button", {
+      name: "Claude Code terminal",
+    }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Codex model and reasoning" }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Codex model and reasoning" })
+      .getByRole("button", {
+        name: "Load available models",
+      }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "src", exact: true }).click();
   await page.getByRole("button", { name: "index.ts", exact: true }).click();
   await expect(page.locator(".cm-content")).toContainText("greet");
@@ -77,7 +92,7 @@ test("tabs, folders, move and search in preview", async ({ page }) => {
 test("session composer grows and panels resize", async ({ page }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "What are we working on?" }),
+    page.getByRole("heading", { name: /What should we build/ }),
   ).toBeVisible();
   const prompt = page.getByRole("textbox", { name: "Agent prompt" });
   const initialHeight = (await prompt.boundingBox())!.height;

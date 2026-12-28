@@ -4,7 +4,9 @@
 
 A fast, open-source desktop IDE with agent sessions and manual file editing in one window. Inspired by Orca and T3 Code, independently implemented and branded.
 
-> **0.2 alpha** – Windows release compilation verified. M1 agent engine needs authenticated integration tests. macOS ARM/Intel and Linux passed M0 CI; new M1 CI must pass before cross-platform verification. See [roadmap](ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [verification](docs/VERIFICATION.md).
+> **0.2 alpha** – Windows release compilation verified. M1 authenticated read-only Codex backend smoke passed; full native GUI and Claude integration tests remain pending. macOS ARM/Intel and Linux passed M0 CI; new M1 CI must pass before cross-platform verification. See [roadmap](ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [verification](docs/VERIFICATION.md).
+
+[Website](https://mate-ide.vercel.app/) · [Documentation](https://mate-ide.vercel.app/docs/) · [GitHub Pages mirror](https://javicerodriguez.github.io/mate/)
 
 ![Mate UI preview using a sample workspace](screenshots/mate-workspace.png)
 
@@ -15,7 +17,7 @@ A fast, open-source desktop IDE with agent sessions and manual file editing in o
 - Codex: official installed CLI app-server via stdio JSON-RPC, resumable threads per workspace, streamed agent messages, explicit model discovery, per-request approval and interrupt; defaults read-only with explicit workspace-write choice. No direct inference API calls or credential handling by Mate.
 - Claude Code: official, unmodified installed CLI via interactive native PTY (experimental). CLI handles sign-in, commands and approval prompts; Mate does not persist terminal content or offer custom account login.
 - Local workspace thread registry stores IDs, titles and paths, not conversation transcripts. Recent history hydrates from the CLI when sending the next turn. Provider may transmit prompts/context externally and persist its own session.
-- Mock/replay and passive isolated handshake tested; actual account entitlement, live inference, full native GUI lifecycle and all platforms need further verification.
+- Mock/replay and passive isolated handshake tested; one authorized authenticated Codex read-only backend turn passed using the official CLI subscription login, without a separate API key. Live GUI approvals, authenticated resume, Claude and additional platforms remain to be verified.
 
 ## Develop
 

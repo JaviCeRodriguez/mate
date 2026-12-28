@@ -17,7 +17,8 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [x] CLI model/list on explicit demand; detection is passive; version/catalog are not subscription entitlement checks.
 - [x] Supervised process group, bounded JSON frames/output, graceful interrupt timeout, no silent retry. Synthetic full wire replay and isolated installed CLI handshake.
 - [x] Unmodified installed Claude Code interactive local PTY + lazy xterm panel; official login and native permissions preserved; no embedded OAuth/API inference.
-- [ ] Validate real Codex and Claude authenticated flows on consenting test accounts; no live turns run by this project setup. Claude absent on tested machine.
+- [x] One authorized authenticated Codex read-only backend turn with the official CLI subscription login, synthetic workspace, streamed deltas and persistent session metadata (no separate API key).
+- [ ] Validate authenticated Claude flow on a consenting account (CLI absent on tested machine) and native Codex GUI turn, live approvals and authenticated resume.
 - [ ] Native app-server approvals across actual provider versions and full thread paging, read-only resume history hydration before turn, multiple concurrent workspace sessions, OS force-kill cleanup and process/version compatibility testing.
 
 ## M2 – Full IDE

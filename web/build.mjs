@@ -272,7 +272,7 @@ function home() {
     run +
     '" class="platform pending">See build evidence</a></div><section class="section reveal"><h2>Work in one place. <span>Stay in control.</span></h2><p class="lead">Mate brings the agent session and the editor together without trying to take ownership of your source code or your provider account.</p><div class="feature-layout"><article class="feature-main"><h3>Agents are tools. You are the developer.</h3><p>' +
     (sessionAlpha
-      ? "Use installed official CLI tools through structured Codex sessions, streamed messages and native approvals. Claude Code interactive terminal support is experimental; real authenticated inference is not yet validated."
+      ? "Use installed official CLI tools through structured Codex sessions, streamed messages and native approvals. A read-only authenticated Codex turn passed through the Rust backend. Native GUI approval/resume and Claude Code interactive terminal support remain unverified."
       : "Start from an installed official CLI. The first alpha includes a read-only Codex adapter. Structured sessions and Claude Code integration are being developed, not yet production-ready.") +
     '</p><div class="code-card"><span class="comment"># Authenticate yourself, outside Mate</span><br><span>$</span> codex login<br><span class="comment"># Open Mate after installing the official CLI</span><br><span>$</span> npm run tauri dev</div><a class="inline-link" href="' +
     url("docs/providers/") +
@@ -571,7 +571,7 @@ Necesitás Node.js 22 o superior, Rust estable y los requisitos nativos de tu si
 
 ## Agentes
 
-La autenticación corresponde a la CLI oficial que instales. Mate no te pide tokens privados ni incluye binarios propietarios. ${sessionAlpha ? "Codex incorpora sesiones estructuradas sobre su CLI, permisos explícitos y seguimiento de mensajes. El terminal interactivo de Claude Code es experimental; aún falta validar inferencia real con cuentas autorizadas." : "Codex tiene un adaptador inicial de solo lectura; las sesiones estructuradas y la integración de Claude Code siguen en desarrollo."}
+La autenticación corresponde a la CLI oficial que instales. Mate no te pide tokens privados ni incluye binarios propietarios. ${sessionAlpha ? "Codex incorpora sesiones estructuradas sobre su CLI, permisos explícitos y seguimiento de mensajes. El terminal interactivo de Claude Code es experimental; una prueba de Codex autenticado de solo lectura pasó por el backend Rust. Aún faltan pruebas de la interfaz nativa, permisos reales y reanudación de sesiones; Claude Code sigue sin validación autenticada." : "Codex tiene un adaptador inicial de solo lectura; las sesiones estructuradas y la integración de Claude Code siguen en desarrollo."}
 
 ## Participar
 

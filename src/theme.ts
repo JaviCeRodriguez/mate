@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import { colorKeys, parsePalette, type Palette } from "./palette";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
@@ -26,6 +27,14 @@ export function useTheme() {
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia(darkQuery).matches,
   );
+  const [palette, setPalette] = useState<Palette | null>(() => {
+    try {
+      const stored = localStorage.getItem("mate-palette");
+      return stored ? parsePalette(stored) : null;
+    } catch {
+      return null;
+    }
+  });
   const resolved = resolveTheme(preference, systemDark);
   useEffect(() => {
     const media = window.matchMedia(darkQuery);
@@ -36,11 +45,23 @@ export function useTheme() {
   }, []);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = resolved;
+    for (const key of colorKeys) {
+      const property = `--mate-${key}`;
+      if (palette)
+        document.documentElement.style.setProperty(
+          property,
+          palette[resolved][key],
+        );
+      else document.documentElement.style.removeProperty(property);
+    }
     try {
       localStorage.setItem(storageKey, preference);
+      if (palette)
+        localStorage.setItem("mate-palette", JSON.stringify(palette));
+      else localStorage.removeItem("mate-palette");
     } catch {
       // Appearance remains usable on origins without persistent storage.
     }
-  }, [resolved, preference]);
-  return { preference, resolved, setPreference };
+  }, [resolved, preference, palette]);
+  return { preference, resolved, setPreference, palette, setPalette };
 }

@@ -25,6 +25,8 @@ pub struct Session {
     pub status: SessionStatus,
     #[serde(default)]
     pub archived: bool,
+    #[serde(default)]
+    pub untitled_workspace: bool,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct SessionInfo {
@@ -41,11 +43,14 @@ impl Session {
             id: self.id.clone(),
             title: self.title.clone(),
             created: self.created,
-            project: self
-                .root
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "Project".into()),
+            project: if self.untitled_workspace {
+                "No project".into()
+            } else {
+                self.root
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "Project".into())
+            },
             status: self.status,
             archived: self.archived,
         }
@@ -107,16 +112,19 @@ pub fn add(
         id: id.to_string(),
         thread_id: thread_id.to_string(),
         root: root.to_path_buf(),
-        // Store a neutral title, not a fragment of a potentially sensitive prompt.
-        title: format!("Codex thread {}", id.chars().take(8).collect::<String>()),
+        title: title_from_prompt(prompt)
+            .unwrap_or_else(|| format!("Codex thread {}", id.chars().take(8).collect::<String>())),
         created: SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs(),
         status: SessionStatus::WaitingUser,
         archived: false,
+        untitled_workspace: root
+            .parent()
+            .and_then(|p| p.file_name())
+            .is_some_and(|name| name == "untitled-workspaces"),
     };
-    let _ = prompt;
     let mut f = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -126,6 +134,34 @@ pub fn add(
     f.write_all(&contents).map_err(|e| e.to_string())?;
     f.sync_all().map_err(|e| e.to_string())?;
     Ok(session)
+}
+fn title_from_prompt(prompt: &str) -> Option<String> {
+    let line = prompt
+        .lines()
+        .find(|line| !line.trim().is_empty())?
+        .trim()
+        .trim_start_matches(['#', '-', '*', ' ']);
+    let words: Vec<&str> = line.split_whitespace().take(9).collect();
+    if words.is_empty()
+        || words
+            .iter()
+            .any(|word| word.len() > 24 || word.contains(['@', '=', '\\']) || word.contains("://"))
+    {
+        return None;
+    }
+    let mut title = words.into_iter().take(8).collect::<Vec<_>>().join(" ");
+    while title.len() > 64 {
+        title.pop();
+    }
+    title = title
+        .trim_end_matches(['.', ',', ';', '!', '?', ' '])
+        .to_string();
+    let mut chars = title.chars();
+    Some(format!(
+        "{}{}",
+        chars.next()?.to_uppercase(),
+        chars.as_str()
+    ))
 }
 #[cfg(test)]
 pub fn list(dir: &Path, root: &Path) -> Vec<SessionInfo> {
@@ -194,7 +230,14 @@ mod tests {
         let dir = temp.path().join("sessions");
         let a = temp.path().join("a");
         let b = temp.path().join("b");
-        add(&dir, &a, "first", "opaque-id", "private prompt").unwrap();
+        add(
+            &dir,
+            &a,
+            "first",
+            "opaque-id",
+            "Plan a task\nprivate prompt body",
+        )
+        .unwrap();
         add(&dir, &a, "second", "another-id", "secret").unwrap();
         assert_eq!(list(&dir, &a).len(), 2);
         assert_eq!(list(&dir, &b).len(), 0);
@@ -203,7 +246,29 @@ mod tests {
         assert_eq!(load(&dir, &a, "first").unwrap().thread_id, "opaque-id");
         assert!(!fs::read_to_string(dir.join("first.json"))
             .unwrap()
-            .contains("private prompt"));
+            .contains("private prompt body"));
+    }
+    #[test]
+    fn separate_threads_in_one_project_get_local_titles() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("sessions");
+        let root = temp.path().join("game");
+        fs::create_dir(&root).unwrap();
+        let a = add(
+            &dir,
+            &root,
+            "one",
+            "thread-one",
+            "Fix the battle score screen\nwith details",
+        )
+        .unwrap();
+        let b = add(&dir, &root, "two", "thread-two", "Add keyboard controls").unwrap();
+        let c = add(&dir, &root, "three", "thread-three", "token=secret-value").unwrap();
+        assert_ne!(a.id, b.id);
+        assert_eq!(a.title, "Fix the battle score screen");
+        assert_eq!(b.title, "Add keyboard controls");
+        assert!(c.title.starts_with("Codex thread"));
+        assert_eq!(list(&dir, &root).len(), 3);
     }
     #[test]
     fn sessions_across_projects_and_archive_round_trip() {
@@ -213,7 +278,14 @@ mod tests {
         let b = temp.path().join("project-b");
         fs::create_dir(&a).unwrap();
         fs::create_dir(&b).unwrap();
-        add(&dir, &a, "first", "provider-one", "private prompt").unwrap();
+        add(
+            &dir,
+            &a,
+            "first",
+            "provider-one",
+            "Review project\nprivate prompt body",
+        )
+        .unwrap();
         add(&dir, &b, "second", "provider-two", "another prompt").unwrap();
         let listed = list_all(&dir);
         assert_eq!(listed.len(), 2);
@@ -232,7 +304,7 @@ mod tests {
         assert!(session.archived);
         assert!(!fs::read_to_string(dir.join("first.json"))
             .unwrap()
-            .contains("private prompt"));
+            .contains("private prompt body"));
         assert!(update(&dir, "first", Some(" "), None, None).is_err());
     }
     #[cfg(unix)]

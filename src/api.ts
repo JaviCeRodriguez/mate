@@ -137,6 +137,18 @@ const listFixture = (relative: string) => {
   );
 };
 export const api = {
+  importPalette: async () =>
+    native ? invoke<string | null>("import_palette") : null,
+  exportPalette: async (content: string) =>
+    native ? invoke<boolean>("export_palette", { content }) : false,
+  createProject: async (name: string) =>
+    native
+      ? invoke<{ name: string } | null>("create_project", { name })
+      : Promise.reject(Error("Use the native app to create a project")),
+  emptyWorkspace: async () =>
+    native
+      ? invoke<{ name: string }>("open_empty_workspace")
+      : Promise.reject(Error("Use the native app to start without a project")),
   open: async () =>
     native
       ? invoke<{ name: string } | null>("open_workspace")

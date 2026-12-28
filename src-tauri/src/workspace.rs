@@ -92,7 +92,7 @@ pub fn canonical_root(path: &Path) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-fn validate_component(name: &str) -> Result<(), String> {
+pub(crate) fn validate_component(name: &str) -> Result<(), String> {
     let upper = name.split('.').next().unwrap_or("").to_ascii_uppercase();
     if name.is_empty()
         || name.starts_with('.')

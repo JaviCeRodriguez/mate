@@ -1,5 +1,9 @@
 # Verification log
 
+## Tabbed workspace and agent rendering (2026-12-28)
+
+Windows local `npm run check:desktop` passed (15 frontend tests, 26 Rust tests, 2 intentionally ignored); all 9 Playwright tests passed. Browser tests cover the default layout and all six panel orders, visibility persistence, keyboard and pointer resizing, inset archive-search focus, Markdown and HTML file previews, five-second autosave, palette JSON import/export, and Markdown/Mermaid message formatting with an enlarged diagram. The existing native Mate window was inspected read-only on a saved project thread: formatted agent text, fixed project control, default panel arrangement and contained archive-search focus were visible. The archived search was closed afterward. No new paid provider turn, native file dialog operation, or live new-thread title flow was executed. Native GUI validation of new-session creation, file autosave, palette dialogs and other OSes remains pending. Production `npm audit --omit=dev` reported two low advisories in Mermaid's KaTeX dependency, with no moderate, high or critical production advisory.
+
 ## Session-first navigation increment (2026-12-28)
 
 Windows local check: `npm run check:desktop` passed (8 frontend tests, 19 Rust tests; 2 Rust tests intentionally ignored), all 4 Playwright browser preview tests passed, and `npm run tauri build -- --no-bundle` produced the native executable. Native Mate window displayed the new session-first landing. Synthetic app-server replay covered `thread/read`; no paid provider turn, real CLI history read, Claude authentication or cross-provider handoff was executed. Native GUI session switching/status/archive and panel drag need user validation. See [manual test](M2-MANUAL-TEST.md) and [ADR-006](adr/006-session-first-navigation.md).

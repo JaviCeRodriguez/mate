@@ -133,10 +133,34 @@ pub fn open(dir: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(canonical)
 }
 
+pub fn create_under(parent: &Path, name: &str) -> Result<PathBuf, String> {
+    crate::workspace::validate_component(name)?;
+    let parent = crate::workspace::canonical_root(parent)?;
+    let path = parent.join(name);
+    fs::create_dir(&path).map_err(|e| e.to_string())?;
+    let canonical = crate::workspace::canonical_root(&path)?;
+    if !canonical.starts_with(&parent) {
+        return Err("Project escaped selected folder".into());
+    }
+    Ok(canonical)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn new_project_requires_selected_parent_and_safe_empty_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let parent = temp.path().canonicalize().unwrap();
+        assert!(create_under(&parent, "../escape").is_err());
+        assert!(create_under(&parent, ".hidden").is_err());
+        assert!(create_under(&parent, "CON.txt").is_err());
+        let project = create_under(&parent, "my-project").unwrap();
+        assert!(project.is_dir());
+        assert!(create_under(&parent, "my-project").is_err());
+    }
 
     #[test]
     fn remembers_only_selected_roots_and_reopens_by_opaque_id() {

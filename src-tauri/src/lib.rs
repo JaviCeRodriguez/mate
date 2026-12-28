@@ -1,3 +1,4 @@
+mod palette_io;
 mod projects;
 mod protocol;
 mod provider;
@@ -97,6 +98,93 @@ async fn open_workspace(app: AppHandle) -> Result<Option<WorkspaceInfo>, String>
     Ok(Some(WorkspaceInfo { name }))
 }
 #[tauri::command]
+async fn create_project(app: AppHandle, name: String) -> Result<Option<WorkspaceInfo>, String> {
+    if name.len() > 80 {
+        return Err("Project name is too long".into());
+    }
+    workspace::validate_component(&name)?;
+    let (sender, receiver) = mpsc::channel();
+    app.dialog().file().pick_folder(move |picked| {
+        let _ = sender.send(picked);
+    });
+    let picked = tauri::async_runtime::spawn_blocking(move || receiver.recv())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let Some(path) = picked else { return Ok(None) };
+    let parent = path.into_path().map_err(|e| e.to_string())?;
+    let state = app.state::<MateState>();
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    if active.is_some() {
+        return Err("Stop active provider before switching projects".into());
+    }
+    let selected = projects::create_under(&parent, &name)?;
+    *state.root.lock().map_err(|e| e.to_string())? = Some(selected.clone());
+    drop(active);
+    if let Ok(dir) = project_storage(&app) {
+        let _ = projects::remember(&dir, &selected);
+    }
+    Ok(Some(WorkspaceInfo { name }))
+}
+#[tauri::command]
+fn open_empty_workspace(app: AppHandle, state: State<MateState>) -> Result<WorkspaceInfo, String> {
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    if active.is_some() {
+        return Err("Stop active provider before switching projects".into());
+    }
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("untitled-workspaces");
+    std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let selected = tempfile::Builder::new()
+        .prefix("untitled-")
+        .tempdir_in(&base)
+        .map_err(|e| e.to_string())?
+        .keep();
+    *state.root.lock().map_err(|e| e.to_string())? = Some(selected);
+    Ok(WorkspaceInfo {
+        name: "No project".into(),
+    })
+}
+#[tauri::command]
+async fn import_palette(app: AppHandle) -> Result<Option<String>, String> {
+    let (sender, receiver) = mpsc::channel();
+    app.dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .pick_file(move |picked| {
+            let _ = sender.send(picked);
+        });
+    let picked = tauri::async_runtime::spawn_blocking(move || receiver.recv())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let Some(path) = picked else { return Ok(None) };
+    Ok(Some(palette_io::read(
+        &path.into_path().map_err(|e| e.to_string())?,
+    )?))
+}
+#[tauri::command]
+async fn export_palette(app: AppHandle, content: String) -> Result<bool, String> {
+    let (sender, receiver) = mpsc::channel();
+    app.dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .set_file_name("mate-palette.json")
+        .save_file(move |picked| {
+            let _ = sender.send(picked);
+        });
+    let picked = tauri::async_runtime::spawn_blocking(move || receiver.recv())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let Some(path) = picked else { return Ok(false) };
+    palette_io::write(&path.into_path().map_err(|e| e.to_string())?, &content)?;
+    Ok(true)
+}
+#[tauri::command]
 fn list_recent_projects(app: AppHandle) -> Result<Vec<projects::ProjectInfo>, String> {
     projects::list(&project_storage(&app)?)
 }
@@ -180,13 +268,27 @@ fn open_saved_session(
     id: String,
 ) -> Result<WorkspaceInfo, String> {
     let selected = sessions::root_for_session(&storage(&app)?, &id)?;
-    let name = selected
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "Project".into());
+    let scratch = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("untitled-workspaces");
+    let empty = scratch
+        .canonicalize()
+        .is_ok_and(|base| selected.starts_with(base));
+    let name = if empty {
+        "No project".into()
+    } else {
+        selected
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Project".into())
+    };
     activate_root(&state, selected.clone())?;
-    if let Ok(dir) = project_storage(&app) {
-        let _ = projects::remember(&dir, &selected);
+    if !empty {
+        if let Ok(dir) = project_storage(&app) {
+            let _ = projects::remember(&dir, &selected);
+        }
     }
     Ok(WorkspaceInfo { name })
 }
@@ -436,6 +538,10 @@ pub fn run() {
         .manage(MateState::default())
         .invoke_handler(tauri::generate_handler![
             open_workspace,
+            create_project,
+            open_empty_workspace,
+            import_palette,
+            export_palette,
             list_recent_projects,
             open_recent_project,
             list_files,

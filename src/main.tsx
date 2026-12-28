@@ -21,6 +21,7 @@ import {
   Square,
   Terminal,
   PanelLeft,
+  PanelRight,
   Code2,
   MessageSquare,
   RefreshCw,
@@ -57,9 +58,20 @@ const Editor = lazy(() =>
 const ClaudeTerminal = lazy(() =>
   import("./claude-terminal").then((m) => ({ default: m.ClaudeTerminal })),
 );
+const AgentMessage = lazy(() =>
+  import("./agent-message").then((m) => ({ default: m.AgentMessage })),
+);
 import "./styles.css";
 import mateMark from "../design-system/mate.svg";
 import { normalizeTheme, useTheme } from "./theme";
+import { FilePreview } from "./file-preview";
+import {
+  colorKeys,
+  defaultPalette,
+  parsePalette,
+  validatePalette,
+  type Palette as MatePalette,
+} from "./palette";
 type Buffer = { path: string; original: string; text: string };
 const readSize = (key: string, fallback: number, min: number, max: number) => {
   try {
@@ -75,8 +87,41 @@ const providerNames: Record<string, string> = {
   codex: "Codex",
   claude: "Claude Code",
 };
+type Panel = "sessions" | "content" | "explorer";
+const defaultPanels: Panel[] = ["sessions", "content", "explorer"];
+function readPanels(): Panel[] {
+  try {
+    const stored: unknown = JSON.parse(
+      localStorage.getItem("mate-panels") || "null",
+    );
+    if (
+      Array.isArray(stored) &&
+      stored.length === 3 &&
+      defaultPanels.every((p) => stored.includes(p))
+    )
+      return stored as Panel[];
+  } catch {
+    /* use default */
+  }
+  return defaultPanels;
+}
+function readPanelVisible(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== "false";
+  } catch {
+    return true;
+  }
+}
 function App() {
   const appearance = useTheme();
+  const [paletteDraft, setPaletteDraft] = useState<MatePalette>(
+    () => appearance.palette ?? defaultPalette,
+  );
+  const [paletteMode, setPaletteMode] = useState<"light" | "dark">(
+    appearance.resolved,
+  );
+  const [paletteError, setPaletteError] = useState("");
+  const paletteInput = useRef<HTMLInputElement>(null);
   const [workspace, setWorkspace] = useState<string>(
     native ? "" : "mate-sample",
   );
@@ -84,6 +129,8 @@ function App() {
   const [expanded, setExpanded] = useState(new Set<string>());
   const [buffers, setBuffers] = useState<Buffer[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
+  const [openSessionIds, setOpenSessionIds] = useState<string[]>([]);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [diskChanged, setDiskChanged] = useState(false);
   const buffer = buffers.find((b) => b.path === activePath) ?? null;
   const addBuffer = (value: Buffer) => {
@@ -129,6 +176,8 @@ function App() {
   const [notice, setNotice] = useState("Ready");
   const [error, setError] = useState(false);
   const [createMode, setCreateMode] = useState(false);
+  const [newProjectMode, setNewProjectMode] = useState(false);
+  const [newProjectName, setNewProjectName] = useState("");
   const [newPath, setNewPath] = useState("");
   const [newDirectoryMode, setNewDirectoryMode] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<Entry | null>(null);
@@ -144,18 +193,20 @@ function App() {
     "general" | "appearance" | "agents" | "layout"
   >("general");
   const [mobilePane, setMobilePane] = useState<"agent" | "editor">("agent");
-  const [sidebar, setSidebar] = useState(true);
+  const [sidebar, setSidebar] = useState(() =>
+    readPanelVisible("mate-sessions-visible"),
+  );
+  const [explorerVisible, setExplorerVisible] = useState(() =>
+    readPanelVisible("mate-explorer-visible"),
+  );
+  const [panelOrder, setPanelOrder] = useState<Panel[]>(readPanels);
   const [sidebarWidth, setSidebarWidth] = useState(() =>
     readSize("mate-sidebar-width", 226, 170, 420),
   );
   const [editorWidth, setEditorWidth] = useState(() =>
-    readSize("mate-editor-width", 620, 320, 1400),
-  );
-  const [explorerHeight, setExplorerHeight] = useState(() =>
-    readSize("mate-explorer-height", 185, 100, 600),
+    readSize("mate-explorer-width", 260, 190, 520),
   );
   const layoutRef = useRef<HTMLDivElement>(null);
-  const editorBodyRef = useRef<HTMLDivElement>(null);
   const runId = useRef("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -165,36 +216,57 @@ function App() {
   useEffect(() => {
     try {
       localStorage.setItem("mate-sidebar-width", String(sidebarWidth));
-      localStorage.setItem("mate-editor-width", String(editorWidth));
-      localStorage.setItem("mate-explorer-height", String(explorerHeight));
+      localStorage.setItem("mate-explorer-width", String(editorWidth));
+      localStorage.setItem("mate-panels", JSON.stringify(panelOrder));
     } catch {
       /* layout still works without persistence */
     }
-  }, [sidebarWidth, editorWidth, explorerHeight]);
-  const resize = (
-    part: "sidebar" | "editor" | "explorer",
-    event: React.PointerEvent,
-  ) => {
+  }, [sidebarWidth, editorWidth, panelOrder]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("mate-sessions-visible", String(sidebar));
+      localStorage.setItem("mate-explorer-visible", String(explorerVisible));
+    } catch {
+      /* visibility remains usable without persistence */
+    }
+  }, [sidebar, explorerVisible]);
+  const resize = (part: "sidebar" | "editor", event: React.PointerEvent) => {
     event.preventDefault();
     const move = (e: PointerEvent) => {
-      const layout = layoutRef.current?.getBoundingClientRect();
-      const body = editorBodyRef.current?.getBoundingClientRect();
-      if (part === "sidebar" && layout)
-        setSidebarWidth(Math.max(170, Math.min(420, e.clientX - layout.left)));
-      if (part === "editor" && layout)
-        setEditorWidth(
-          Math.max(
-            320,
-            Math.min(
-              layout.width - (sidebar ? sidebarWidth : 0) - 340,
-              layout.right - e.clientX,
+      if (part === "sidebar") {
+        const pane = layoutRef.current
+          ?.querySelector(".sidebar")
+          ?.getBoundingClientRect();
+        if (pane)
+          setSidebarWidth(
+            Math.max(
+              170,
+              Math.min(
+                420,
+                panelOrder.indexOf("sessions") > panelOrder.indexOf("content")
+                  ? pane.right - e.clientX
+                  : e.clientX - pane.left,
+              ),
             ),
-          ),
-        );
-      if (part === "explorer" && body)
-        setExplorerHeight(
-          Math.max(100, Math.min(body.height - 160, e.clientY - body.top)),
-        );
+          );
+      }
+      if (part === "editor") {
+        const pane = layoutRef.current
+          ?.querySelector(".file-tree")
+          ?.getBoundingClientRect();
+        if (pane)
+          setEditorWidth(
+            Math.max(
+              190,
+              Math.min(
+                520,
+                panelOrder.indexOf("explorer") > panelOrder.indexOf("content")
+                  ? pane.right - e.clientX
+                  : e.clientX - pane.left,
+              ),
+            ),
+          );
+      }
     };
     const stop = () => {
       window.removeEventListener("pointermove", move);
@@ -280,7 +352,7 @@ function App() {
         setExpanded(new Set());
         setSelectedEntry(null);
         setBuffers([]);
-        setActivePath(null);
+        setPreviewPath(null);
         await refresh();
         try {
           setMessages(await api.history(id));
@@ -299,7 +371,10 @@ function App() {
       setLoadingSession(false);
     }
     setTerminalVisible(false);
+    setComposerMenu(null);
     setSelectedSession(id);
+    if (id) setOpenSessionIds((all) => (all.includes(id) ? all : [...all, id]));
+    setActivePath(null);
     setApprovals([]);
     setPrompt("");
     const defaults = forAnotherSession({ writable, model, effort });
@@ -376,6 +451,10 @@ function App() {
           setMessages((m) => batch.reduce(mergeAgentMessage, m));
         if (ev.kind === "session") {
           setSelectedSession(ev.session_id ?? null);
+          if (ev.session_id)
+            setOpenSessionIds((all) =>
+              all.includes(ev.session_id!) ? all : [...all, ev.session_id!],
+            );
           void refreshSessions();
           return;
         }
@@ -472,6 +551,8 @@ function App() {
     setSelectedEntry(null);
     setBuffers([]);
     setActivePath(null);
+    setPreviewPath(null);
+    setOpenSessionIds([]);
     setMessages([]);
     await refresh();
     status("Project ready");
@@ -483,6 +564,30 @@ function App() {
     try {
       const w = await api.open();
       if (w) await adoptProject(w);
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const openNoProject = async () => {
+    if (running || discovering || terminalActive || loadingSession) return;
+    if (anyDirty && !confirm("Discard unsaved edits?")) return;
+    try {
+      await adoptProject(await api.emptyWorkspace());
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const createProject = async () => {
+    if (running || discovering || terminalActive || loadingSession) return;
+    if (!validatePath(newProjectName) || newProjectName.includes("/")) return;
+    if (anyDirty && !confirm("Discard unsaved edits?")) return;
+    try {
+      const project = await api.createProject(newProjectName);
+      if (project) {
+        await adoptProject(project);
+        setNewProjectMode(false);
+        status("Project created");
+      }
     } catch (e) {
       catchError(e);
     }
@@ -529,10 +634,19 @@ function App() {
       return;
     const remaining = buffers.filter((b) => b.path !== path);
     setBuffers(remaining);
+    if (previewPath === path) setPreviewPath(null);
     if (activePath === path) setActivePath(remaining.at(-1)?.path ?? null);
   };
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey) {
+        if (event.key === "1" || event.key === "2") {
+          event.preventDefault();
+          if (event.key === "1") setSidebar((visible) => !visible);
+          else setExplorerVisible((visible) => !visible);
+        }
+        return;
+      }
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === "p" && workspace) {
@@ -568,22 +682,43 @@ function App() {
       await refresh(path);
     }
   };
-  const save = useCallback(async () => {
-    if (!buffer) return;
+  const saving = useRef(new Set<string>());
+  const failedSave = useRef(new Map<string, string>());
+  const saveBuffer = useCallback(async (item: Buffer, force = false) => {
+    if (item.text === item.original || saving.current.has(item.path)) return;
+    if (!force && failedSave.current.get(item.path) === item.text) return;
+    saving.current.add(item.path);
     try {
-      await api.save(buffer.path, buffer.original, buffer.text);
+      await api.save(item.path, item.original, item.text);
       setBuffers((all) =>
         all.map((b) =>
-          b.path === buffer.path && b.text === buffer.text
-            ? { ...b, original: buffer.text }
+          b.path === item.path && b.original === item.original
+            ? { ...b, original: item.text }
             : b,
         ),
       );
-      status("Saved " + buffer.path);
+      failedSave.current.delete(item.path);
+      status("Saved " + item.path);
     } catch (e) {
+      failedSave.current.set(item.path, item.text);
       catchError(e);
+    } finally {
+      saving.current.delete(item.path);
     }
-  }, [buffer]);
+  }, []);
+  const save = useCallback(() => {
+    if (buffer) void saveBuffer(buffer, true);
+  }, [buffer, saveBuffer]);
+  useEffect(() => {
+    const pending = buffers.filter(
+      (b) => b.text !== b.original && failedSave.current.get(b.path) !== b.text,
+    );
+    if (!pending.length) return;
+    const timer = window.setTimeout(() => {
+      pending.forEach((b) => void saveBuffer(b));
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [buffers, saveBuffer]);
   const reloadFile = async () => {
     if (
       !buffer ||
@@ -853,6 +988,24 @@ function App() {
       >
         <Plus size={15} /> Open local folder…
       </button>
+      <button
+        className="composer-menu-item composer-menu-add"
+        disabled={!native}
+        onClick={() => {
+          setNewProjectName("");
+          setNewProjectMode(true);
+          setComposerMenu(null);
+        }}
+      >
+        <Plus size={15} /> Create project in a chosen folder…
+      </button>
+      <button
+        className="composer-menu-item composer-menu-add"
+        disabled={!native}
+        onClick={() => void openNoProject()}
+      >
+        <MessageSquare size={15} /> Start without a project
+      </button>
     </>
   );
   const visibleSessions = sessions.filter((s) => !s.archived);
@@ -880,15 +1033,59 @@ function App() {
       {selectedSession === s.id && <i className="thread-dot" />}
     </button>
   );
+  const importPaletteText = (value: string) => {
+    try {
+      const palette = parsePalette(value);
+      setPaletteDraft(palette);
+      appearance.setPalette(palette);
+      setPaletteError("");
+      status("Palette imported");
+    } catch (e) {
+      setPaletteError(String(e instanceof Error ? e.message : e));
+    }
+  };
+  const exportPalette = async () => {
+    try {
+      const value = JSON.stringify(validatePalette(paletteDraft), null, 2);
+      if (native) {
+        if (await api.exportPalette(value)) status("Palette exported");
+      } else {
+        const url = URL.createObjectURL(
+          new Blob([value], { type: "application/json" }),
+        );
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "mate-palette.json";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status("Palette exported");
+      }
+      setPaletteError("");
+    } catch (e) {
+      setPaletteError(String(e instanceof Error ? e.message : e));
+    }
+  };
+  const importPalette = async () => {
+    if (!native) return paletteInput.current?.click();
+    try {
+      const text = await api.importPalette();
+      if (text) importPaletteText(text);
+    } catch (e) {
+      setPaletteError(String(e instanceof Error ? e.message : e));
+    }
+  };
   return (
     <div className="app">
       <header className="title-bar">
         <div className="brand">
           <img className="logo" src={mateMark} alt="" />
-          <b>
-            mate<span className="brand-dot">.</span>
-          </b>
-          <span className="badge">ALPHA</span>
+          <div className="brand-copy">
+            <b>
+              mate<span className="brand-dot">.</span>
+            </b>
+            <small>Made in Argentina 🧉</small>
+          </div>
+          <span className="badge">0.2.0-alpha.1</span>
         </div>
         <div className="top-location">
           <FolderOpen size={15} />
@@ -899,9 +1096,42 @@ function App() {
           </span>
         </div>
         <div className="title-actions">
-          <span className="local">
-            <i /> Local-first
-          </span>
+          <button
+            className="secondary new-thread-button"
+            disabled={running || discovering || terminalActive}
+            onClick={() => void selectSession(null)}
+          >
+            <Plus size={15} /> New thread
+          </button>
+          <button
+            className="icon-button"
+            title="Toggle sessions panel (Ctrl+Alt+1)"
+            aria-label="Toggle sessions panel"
+            aria-pressed={sidebar}
+            onClick={() => setSidebar((visible) => !visible)}
+          >
+            <PanelLeft size={17} />
+          </button>
+          <button
+            className="icon-button"
+            title="Toggle explorer panel (Ctrl+Alt+2)"
+            aria-label="Toggle explorer panel"
+            aria-pressed={explorerVisible}
+            onClick={() => setExplorerVisible((visible) => !visible)}
+          >
+            <PanelRight size={17} />
+          </button>
+          <button
+            className="icon-button"
+            title="Settings"
+            aria-label="Settings"
+            onClick={() => {
+              setSettingsSection("general");
+              setShowSettings(true);
+            }}
+          >
+            <Settings2 size={17} />
+          </button>
         </div>
       </header>
       {!native && (
@@ -913,754 +1143,882 @@ function App() {
       <div
         className={"workspace-layout " + (!workspace ? "starting" : "")}
         ref={layoutRef}
-        style={
-          {
-            "--sidebar-width": `${sidebarWidth}px`,
-            "--editor-width": `${editorWidth}px`,
-          } as React.CSSProperties
-        }
       >
-        {sidebar && (
-          <aside className="sidebar">
-            <div className="pane-heading">
-              <span>SESSIONS</span>
-              <button
-                className="icon-button"
-                title="New session"
-                disabled={running || discovering || terminalActive}
-                onClick={() => void selectSession(null)}
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-            <div className="session-list">
-              <button
-                className={"thread " + (!selectedSession ? "active" : "")}
-                disabled={running || discovering || terminalActive}
-                onClick={() => void selectSession(null)}
-              >
-                <Plus size={16} />
-                <span>
-                  <strong>New session</strong>
-                  <small>{workspace || "Choose a project"}</small>
-                </span>
-              </button>
-              {(["in_progress", "waiting_user", "completed"] as const).map(
-                (group) => {
-                  const items = visibleSessions.filter(
-                    (s) => statusOf(s) === group,
-                  );
-                  return items.length ? (
-                    <div className="session-group" key={group}>
-                      <div className="session-group-title">
-                        {
-                          {
-                            in_progress: "In progress",
-                            waiting_user: "Waiting for you",
-                            completed: "Completed",
-                          }[group]
-                        }
-                      </div>
-                      {items.map(sessionRow)}
-                    </div>
-                  ) : null;
-                },
-              )}
-              <button
-                className="archive-toggle"
-                onClick={() =>
-                  setArchiveQuery(archiveQuery === null ? "" : null)
-                }
-              >
-                Archived sessions
-              </button>
-              {archiveQuery !== null && (
-                <div className="archive-search">
-                  <input
-                    aria-label="Search archived sessions"
-                    placeholder="Search archived sessions"
-                    value={archiveQuery}
-                    onChange={(e) => setArchiveQuery(e.target.value)}
-                  />
-                  {archivedSessions.map(sessionRow)}
-                </div>
-              )}
-            </div>
-            <div className="sidebar-bottom">
-              <button
-                className="sidebar-settings"
-                onClick={() => {
-                  setSettingsSection("general");
-                  setShowSettings(true);
-                }}
-              >
-                <Settings2 size={16} /> Settings
-              </button>
-              <div className="argentina">
-                <span className="flag" /> Made in Argentina <b>🧉</b>
-              </div>
-              <button className="secondary open-bottom" onClick={openWorkspace}>
-                <FolderOpen size={15} />{" "}
-                {workspace ? `Project: ${workspace}` : "Choose project"}
-              </button>
-            </div>
-          </aside>
-        )}
-        {sidebar && (
-          <div
-            className="pane-resizer vertical"
-            role="separator"
-            tabIndex={0}
-            aria-label="Resize sessions panel"
-            aria-orientation="vertical"
-            aria-valuenow={Math.round(sidebarWidth)}
-            aria-valuemin={170}
-            aria-valuemax={420}
-            onPointerDown={(e) => resize("sidebar", e)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowLeft")
-                setSidebarWidth(Math.max(170, sidebarWidth - 20));
-              if (e.key === "ArrowRight")
-                setSidebarWidth(Math.min(420, sidebarWidth + 20));
-            }}
-          />
-        )}
-        <main
+        <div
           className={
-            "agent-pane " +
-            (!selectedSession && messages.length === 0 ? "landing " : "") +
-            (mobilePane === "editor" ? "mobile-hidden" : "")
+            "workspace-stage " +
+            (activePath ? "file-active" : "session-active") +
+            (!sidebar ? " hide-sessions" : "") +
+            (!explorerVisible ? " hide-explorer" : "") +
+            (panelOrder.indexOf("sessions") > panelOrder.indexOf("content")
+              ? " sessions-after-content"
+              : "") +
+            (panelOrder.indexOf("explorer") > panelOrder.indexOf("content")
+              ? " explorer-after-content"
+              : "")
+          }
+          style={
+            {
+              "--sidebar-width": `${sidebarWidth}px`,
+              "--editor-width": `${editorWidth}px`,
+              "--sessions-column": panelOrder.indexOf("sessions") + 1,
+              "--content-column": panelOrder.indexOf("content") + 1,
+              "--explorer-column": panelOrder.indexOf("explorer") + 1,
+              gridTemplateColumns: panelOrder
+                .map((p) =>
+                  p === "sessions"
+                    ? sidebar
+                      ? `${sidebarWidth}px`
+                      : "0px"
+                    : p === "explorer"
+                      ? explorerVisible
+                        ? `${editorWidth}px`
+                        : "0px"
+                      : "minmax(0, 1fr)",
+                )
+                .join(" "),
+            } as React.CSSProperties
           }
         >
-          <div className="pane-top">
-            <button
-              className="icon-button"
-              title="Toggle sessions"
-              onClick={() => setSidebar(!sidebar)}
-            >
-              <PanelLeft size={17} />
-            </button>
-            <div>
-              <h2>
-                {terminalVisible
-                  ? "Claude Code"
-                  : (selectedSessionInfo?.title ?? "New session")}
-              </h2>
-              <small>
-                {(selectedSessionInfo?.project ?? workspace) ||
-                  "Choose a project to begin"}
-              </small>
-            </div>
-            {selectedSessionInfo && !running && !terminalActive && (
-              <div className="session-controls">
-                <select
-                  aria-label="Session status"
-                  value={selectedSessionInfo.status}
-                  onChange={(e) =>
-                    void updateSelectedSession({
-                      status: e.target.value as SessionStatus,
-                    })
-                  }
-                >
-                  <option value="in_progress">In progress</option>
-                  <option value="waiting_user">Waiting for you</option>
-                  <option value="completed">Completed</option>
-                </select>
-                <button
-                  className="icon-button"
-                  title="Rename session"
-                  onClick={() => {
-                    setSessionTitle(selectedSessionInfo.title);
-                    setRenameSession(true);
-                  }}
-                >
-                  Rename
-                </button>
-                <button
-                  className="icon-button"
-                  title={
-                    selectedSessionInfo.archived
-                      ? "Restore session"
-                      : "Archive session"
-                  }
-                  onClick={() =>
-                    void updateSelectedSession({
-                      archived: !selectedSessionInfo.archived,
-                    })
-                  }
-                >
-                  {selectedSessionInfo.archived ? "Restore" : "Archive"}
-                </button>
+          {sidebar && (
+            <aside className="sidebar">
+              <div className="pane-heading">
+                <span>SESSIONS</span>
               </div>
-            )}
-            <span className="subtle-badge">
-              <i /> {running || terminalActive ? "Running" : "Idle"}
-            </span>
-          </div>
-          {terminalVisible && (
-            <div className="terminal-back">
-              <button
-                className="secondary"
-                disabled={terminalActive}
-                onClick={() => setTerminalVisible(false)}
-              >
-                Back to Codex conversation
-              </button>
-              <span>
-                Claude runs in its own terminal; this conversation is not
-                forwarded.
-              </span>
-            </div>
-          )}
-          {terminalVisible ? (
-            <Suspense
-              fallback={
-                <div className="editor-empty">Loading local terminal…</div>
-              }
-            >
-              <ClaudeTerminal
-                onActive={setTerminalActive}
-                theme={appearance.resolved}
-              />
-            </Suspense>
-          ) : (
-            <>
-              <div className="agent-content" ref={scrollRef}>
-                {messages.length === 0 ? (
-                  <div className="welcome">
-                    <h1>
-                      What should we build{workspace ? " in " : ""}
-                      {workspace && (
-                        <ComposerPopover
-                          id="project-heading-menu"
-                          label="Choose project"
-                          open={composerMenu === "project-heading"}
-                          onToggle={() => toggleComposerMenu("project-heading")}
-                          onClose={() => setComposerMenu(null)}
-                          placement="below"
-                          trigger={
-                            <>
-                              <span className="welcome-project">
-                                {workspace}
-                              </span>
-                              <ChevronDown size={21} />
-                            </>
+              <div className="session-list">
+                <button
+                  className={"thread " + (!selectedSession ? "active" : "")}
+                  disabled={running || discovering || terminalActive}
+                  onClick={() => void selectSession(null)}
+                >
+                  <Plus size={16} />
+                  <span>
+                    <strong>New session</strong>
+                    <small>{workspace || "Choose a project"}</small>
+                  </span>
+                </button>
+                {(["in_progress", "waiting_user", "completed"] as const).map(
+                  (group) => {
+                    const items = visibleSessions.filter(
+                      (s) => statusOf(s) === group,
+                    );
+                    return items.length ? (
+                      <div className="session-group" key={group}>
+                        <div className="session-group-title">
+                          {
+                            {
+                              in_progress: "In progress",
+                              waiting_user: "Waiting for you",
+                              completed: "Completed",
+                            }[group]
                           }
-                        >
-                          {projectOptions}
-                        </ComposerPopover>
-                      )}
-                      ?
-                    </h1>
-                    {!workspace && (
-                      <button
-                        className="welcome-choose"
-                        onClick={() => toggleComposerMenu("project-footer")}
-                      >
-                        Choose a local project to begin
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="messages">
-                    {messages.map((m, i) => (
-                      <div className={"message " + m.kind} key={m.itemId ?? i}>
-                        <span className="message-label">
-                          {m.kind === "user"
-                            ? "You"
-                            : m.kind === "message"
-                              ? "Codex"
-                              : m.kind === "error"
-                                ? "Error"
-                                : "Status"}
-                        </span>
-                        <p>{m.text}</p>
+                        </div>
+                        {items.map(sessionRow)}
                       </div>
-                    ))}
+                    ) : null;
+                  },
+                )}
+                <button
+                  className="archive-toggle"
+                  onClick={() =>
+                    setArchiveQuery(archiveQuery === null ? "" : null)
+                  }
+                >
+                  Archived sessions
+                </button>
+                {archiveQuery !== null && (
+                  <div className="archive-search">
+                    <input
+                      aria-label="Search archived sessions"
+                      placeholder="Search archived sessions"
+                      value={archiveQuery}
+                      onChange={(e) => setArchiveQuery(e.target.value)}
+                    />
+                    {archivedSessions.map(sessionRow)}
                   </div>
                 )}
-                {approvals.map((a) => (
-                  <section
-                    className="approval-card"
-                    key={a.token}
-                    aria-label="Agent approval"
-                  >
-                    <div className="approval-title">
-                      <Info size={16} /> Provider approval required
-                    </div>
-                    <p>{a.method}</p>
-                    <pre>{a.details}</pre>
-                    <div className="approval-actions">
-                      <button
-                        className="secondary"
-                        onClick={() => decide(a.token, "decline")}
-                      >
-                        Decline
-                      </button>
-                      <button
-                        className="secondary"
-                        onClick={() => decide(a.token, "cancel")}
-                      >
-                        Cancel turn
-                      </button>
-                      <button
-                        className="primary"
-                        disabled={!a.allow}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Approve this specific provider action once? It may run outside the original sandbox.",
-                            )
-                          )
-                            void decide(a.token, "accept");
-                        }}
-                      >
-                        Approve once
-                      </button>
-                    </div>
-                  </section>
-                ))}
               </div>
-              <div className="composer-wrap">
-                <div className="composer">
-                  <textarea
-                    ref={promptRef}
-                    aria-label="Agent prompt"
-                    value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
-                    onKeyDown={(e) => {
-                      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                        e.preventDefault();
-                        void start();
-                      }
-                    }}
-                    placeholder="Describe what you'd like to work on…"
-                    maxLength={30000}
-                  />
-                  <div className="composer-actions">
-                    <div className="provider-chip">
-                      <ComposerPopover
-                        id="provider-menu"
-                        label="Agent provider"
-                        open={composerMenu === "provider"}
-                        onToggle={() => toggleComposerMenu("provider")}
-                        onClose={() => setComposerMenu(null)}
-                        disabled={running || discovering || terminalActive}
-                        trigger={
-                          <>
-                            Codex <ChevronDown size={14} />
-                          </>
-                        }
-                      >
-                        <div className="composer-menu-section">
-                          <small>Agent</small>
-                          <button
-                            className="composer-menu-item"
-                            onClick={() => setComposerMenu(null)}
-                          >
-                            <Code2 size={15} /> Codex{" "}
-                            <Check size={14} className="menu-check" />
-                          </button>
-                          <button
-                            className="composer-menu-item"
-                            disabled={
-                              !native || !workspace || !claude?.installed
-                            }
-                            onClick={() => {
-                              setComposerMenu(null);
-                              setTerminalVisible(true);
-                            }}
-                          >
-                            <Terminal size={15} /> Claude Code terminal
-                          </button>
-                        </div>
-                      </ComposerPopover>
-                      <ComposerPopover
-                        id="model-menu"
-                        label="Codex model and reasoning"
-                        open={composerMenu === "model"}
-                        onToggle={() => toggleComposerMenu("model")}
-                        onClose={() => setComposerMenu(null)}
-                        disabled={running || discovering}
-                        className="model-popover"
-                        trigger={
-                          <>
-                            <Code2 size={15} />{" "}
-                            {selectedModel?.name ?? "CLI default"}{" "}
-                            <span className="composer-trigger-muted">
-                              {effort ?? "Default effort"}
-                            </span>
-                            <ChevronDown size={14} />
-                          </>
-                        }
-                      >
-                        <div className="model-menu-layout">
-                          <div className="model-menu-models">
-                            <input
-                              autoFocus
-                              className="composer-menu-search"
-                              aria-label="Search models"
-                              placeholder="Search models…"
-                              value={modelQuery}
-                              onChange={(e) => setModelQuery(e.target.value)}
-                            />
-                            <div className="composer-menu-scroll">
-                              {"CLI default"
-                                .toLowerCase()
-                                .includes(modelQuery.toLowerCase()) && (
-                                <button
-                                  className="composer-menu-item"
-                                  onClick={() => {
-                                    setModel(null);
-                                    setEffort(null);
-                                  }}
-                                >
-                                  <span>CLI default</span>
-                                  {!model && (
-                                    <Check size={14} className="menu-check" />
-                                  )}
-                                </button>
-                              )}
-                              {models
-                                .filter((m) =>
-                                  m.name
-                                    .toLowerCase()
-                                    .includes(modelQuery.toLowerCase()),
-                                )
-                                .map((m) => (
-                                  <button
-                                    key={m.id}
-                                    className="composer-menu-item"
-                                    onClick={() => {
-                                      setModel(m.id);
-                                      setEffort(null);
-                                    }}
-                                  >
-                                    <Code2 size={15} />
-                                    <span>{m.name}</span>
-                                    {model === m.id && (
-                                      <Check size={14} className="menu-check" />
-                                    )}
-                                  </button>
-                                ))}
-                              {models.length === 0 && (
-                                <p className="composer-menu-help">
-                                  Load the installed CLI catalog to choose a
-                                  model.
-                                </p>
-                              )}
-                            </div>
-                            <button
-                              className="composer-menu-item composer-menu-add"
-                              onClick={() => void listModels()}
-                              disabled={
-                                !native ||
-                                !workspace ||
-                                !codex?.installed ||
-                                discovering
-                              }
-                            >
-                              <RefreshCw size={14} />{" "}
-                              {discovering
-                                ? "Loading…"
-                                : "Load available models"}
-                            </button>
-                          </div>
-                          <div className="model-menu-efforts">
-                            <small>Reasoning</small>
-                            <button
-                              className="composer-menu-item"
-                              onClick={() => setEffort(null)}
-                            >
-                              CLI default{" "}
-                              {!effort && (
-                                <Check size={14} className="menu-check" />
-                              )}
-                            </button>
-                            {modelEfforts.map((value) => (
-                              <button
-                                key={value}
-                                className="composer-menu-item"
-                                onClick={() => setEffort(value)}
-                              >
-                                {value}
-                                {effort === value && (
-                                  <Check size={14} className="menu-check" />
-                                )}
-                              </button>
-                            ))}
-                            {modelEfforts.length === 0 && (
-                              <p className="composer-menu-help">
-                                Effort options come from the selected model.
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </ComposerPopover>
-                    </div>
-                    {running ? (
-                      <button className="primary" onClick={cancel}>
-                        <Square size={16} /> Stop
-                      </button>
-                    ) : (
-                      <button
-                        className="primary"
-                        onClick={start}
-                        disabled={
-                          !native ||
-                          discovering ||
-                          !codex?.runnable ||
-                          !workspace ||
-                          !prompt.trim()
-                        }
-                      >
-                        <Send size={15} /> Send
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="composer-context">
-                  <ComposerPopover
-                    id="project-footer-menu"
-                    label="Choose project"
-                    open={composerMenu === "project-footer"}
-                    onToggle={() => toggleComposerMenu("project-footer")}
-                    onClose={() => setComposerMenu(null)}
-                    disabled={
-                      running || discovering || terminalActive || loadingSession
-                    }
-                    trigger={
-                      <>
-                        <FolderOpen size={14} /> {workspace || "Choose project"}{" "}
-                        <ChevronDown size={13} />
-                      </>
-                    }
-                  >
-                    {projectOptions}
-                  </ComposerPopover>
-                  <ComposerPopover
-                    id="access-menu"
-                    label="Agent access"
-                    className="access-popover"
-                    open={composerMenu === "access"}
-                    onToggle={() => toggleComposerMenu("access")}
-                    onClose={() => setComposerMenu(null)}
-                    disabled={running || discovering}
-                    trigger={
-                      <>
-                        {writable ? (
-                          <Pencil size={14} />
-                        ) : (
-                          <LockKeyhole size={14} />
-                        )}{" "}
-                        {writable ? "Workspace write" : "Read-only"}{" "}
-                        <ChevronDown size={13} />
-                      </>
-                    }
-                  >
-                    <div className="composer-menu-section">
-                      <small>Codex permissions</small>
-                      <button
-                        className="composer-menu-item"
-                        onClick={() => {
-                          setWritable(false);
-                          setComposerMenu(null);
-                        }}
-                      >
-                        <LockKeyhole size={16} />
-                        <span>
-                          <strong>Read-only</strong>
-                          <small>Review code; ask before actions.</small>
-                        </span>
-                        {!writable && (
-                          <Check size={14} className="menu-check" />
-                        )}
-                      </button>
-                      <button
-                        className="composer-menu-item"
-                        onClick={() => {
-                          setWritable(true);
-                          setComposerMenu(null);
-                        }}
-                      >
-                        <Pencil size={16} />
-                        <span>
-                          <strong>Workspace write</strong>
-                          <small>
-                            Allow scoped edits; approval requests remain.
-                          </small>
-                        </span>
-                        {writable && <Check size={14} className="menu-check" />}
-                      </button>
-                    </div>
-                  </ComposerPopover>
-                </div>
-                <div className="composer-note">
-                  Agents can make mistakes. Review their work and approval
-                  requests before applying changes.
-                </div>
-              </div>
-            </>
+            </aside>
           )}
-        </main>
-        <div
-          className="pane-resizer vertical editor-resizer"
-          role="separator"
-          tabIndex={0}
-          aria-label="Resize editor panel"
-          aria-orientation="vertical"
-          aria-valuenow={Math.round(editorWidth)}
-          aria-valuemin={320}
-          aria-valuemax={1400}
-          onPointerDown={(e) => resize("editor", e)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowLeft")
-              setEditorWidth(Math.min(1400, editorWidth + 20));
-            if (e.key === "ArrowRight")
-              setEditorWidth(Math.max(320, editorWidth - 20));
-          }}
-        />
-        <section
-          className={
-            "editor-pane " + (mobilePane === "agent" ? "mobile-hidden" : "")
-          }
-        >
-          <div className="pane-top editor-top">
-            <div>
-              <h2>Workspace</h2>
-              <small>Manual editor</small>
-            </div>
-            <div className="pane-controls">
+          {sidebar && (
+            <div
+              className="pane-resizer vertical"
+              role="separator"
+              tabIndex={0}
+              aria-label="Resize sessions panel"
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(sidebarWidth)}
+              aria-valuemin={170}
+              aria-valuemax={420}
+              onPointerDown={(e) => resize("sidebar", e)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft")
+                  setSidebarWidth(
+                    Math.max(
+                      170,
+                      Math.min(
+                        420,
+                        sidebarWidth +
+                          (panelOrder.indexOf("sessions") >
+                          panelOrder.indexOf("content")
+                            ? 20
+                            : -20),
+                      ),
+                    ),
+                  );
+                if (e.key === "ArrowRight")
+                  setSidebarWidth(
+                    Math.max(
+                      170,
+                      Math.min(
+                        420,
+                        sidebarWidth +
+                          (panelOrder.indexOf("sessions") >
+                          panelOrder.indexOf("content")
+                            ? -20
+                            : 20),
+                      ),
+                    ),
+                  );
+              }}
+            />
+          )}
+          <main
+            className={
+              "agent-pane " +
+              (!selectedSession && messages.length === 0 ? "landing " : "") +
+              (mobilePane === "editor" ? "mobile-hidden" : "")
+            }
+          >
+            <div className="pane-top">
               <button
                 className="icon-button"
-                title="Search workspace"
-                disabled={!workspace}
-                onClick={() => {
-                  setSearchQuery("");
-                  setSearchHits([]);
-                  setSearchMode(true);
-                }}
+                title="Toggle sessions"
+                onClick={() => setSidebar(!sidebar)}
               >
-                <Search size={15} />
+                <PanelLeft size={17} />
               </button>
-              <button
-                className="icon-button"
-                title="Move or rename selected"
-                aria-label="Move or rename selected"
-                disabled={!selectedEntry}
-                onClick={() => {
-                  setMovePath(selectedEntry?.path ?? "");
-                  setMoveMode(true);
-                }}
-              >
-                Move
-              </button>
-              <button
-                className="icon-button"
-                title="Remove selected empty folder"
-                disabled={!selectedEntry?.directory}
-                onClick={removeSelectedDirectory}
-              >
-                <Trash2 size={15} />
-              </button>
-              <button
-                className="icon-button"
-                title="Refresh files"
-                disabled={!workspace}
-                onClick={refreshAll}
-              >
-                <RefreshCw size={15} />
-              </button>
-              <button
-                className="icon-button"
-                title="Create folder"
-                disabled={!workspace}
-                onClick={() => {
-                  setNewPath("");
-                  setNewDirectoryMode(true);
-                }}
-              >
-                <Folder size={16} />
-                <Plus size={11} />
-              </button>
-              <button
-                className="icon-button"
-                title="Create file"
-                disabled={!workspace}
-                onClick={() => {
-                  setNewPath("");
-                  setCreateMode(true);
-                }}
-              >
-                <Plus size={19} />
-              </button>
-            </div>
-          </div>
-          <div className="editor-body" ref={editorBodyRef}>
-            <div className="file-tree" style={{ height: explorerHeight }}>
-              <div className="explorer-title">
-                <ChevronDown size={14} />
-                <b>EXPLORER</b>
-                <span>{workspace || "No folder"}</span>
+              <div>
+                <h2>
+                  {terminalVisible
+                    ? "Claude Code"
+                    : (selectedSessionInfo?.title ?? "New session")}
+                </h2>
+                <small>
+                  {(selectedSessionInfo?.project ?? workspace) ||
+                    "Choose a project to begin"}
+                </small>
               </div>
-              {workspace ? (
-                tree("")
-              ) : (
-                <div className="tree-empty">
-                  <p>No folder selected.</p>
-                  <button className="secondary" onClick={openWorkspace}>
-                    <FolderOpen size={14} /> Open folder
+              {selectedSessionInfo && !running && !terminalActive && (
+                <div className="session-controls">
+                  <select
+                    aria-label="Session status"
+                    value={selectedSessionInfo.status}
+                    onChange={(e) =>
+                      void updateSelectedSession({
+                        status: e.target.value as SessionStatus,
+                      })
+                    }
+                  >
+                    <option value="in_progress">In progress</option>
+                    <option value="waiting_user">Waiting for you</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                  <button
+                    className="icon-button"
+                    title="Rename session"
+                    onClick={() => {
+                      setSessionTitle(selectedSessionInfo.title);
+                      setRenameSession(true);
+                    }}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    className="icon-button"
+                    title={
+                      selectedSessionInfo.archived
+                        ? "Restore session"
+                        : "Archive session"
+                    }
+                    onClick={() =>
+                      void updateSelectedSession({
+                        archived: !selectedSessionInfo.archived,
+                      })
+                    }
+                  >
+                    {selectedSessionInfo.archived ? "Restore" : "Archive"}
                   </button>
                 </div>
               )}
+              <span className="subtle-badge">
+                <i /> {running || terminalActive ? "Running" : "Idle"}
+              </span>
             </div>
-            <div
-              className="pane-resizer horizontal"
-              role="separator"
-              tabIndex={0}
-              aria-label="Resize explorer"
-              aria-orientation="horizontal"
-              aria-valuenow={Math.round(explorerHeight)}
-              aria-valuemin={100}
-              aria-valuemax={600}
-              onPointerDown={(e) => resize("explorer", e)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowUp")
-                  setExplorerHeight(Math.max(100, explorerHeight - 20));
-                if (e.key === "ArrowDown")
-                  setExplorerHeight(Math.min(600, explorerHeight + 20));
-              }}
-            />
-            <div className="file-tab">
-              {buffers.length ? (
-                <>
-                  <div
-                    className="open-tabs"
-                    role="tablist"
-                    aria-label="Open files"
-                  >
-                    {buffers.map((tab) => (
-                      <div className="open-tab" key={tab.path}>
+            {terminalVisible && (
+              <div className="terminal-back">
+                <button
+                  className="secondary"
+                  disabled={terminalActive}
+                  onClick={() => setTerminalVisible(false)}
+                >
+                  Back to Codex conversation
+                </button>
+                <span>
+                  Claude runs in its own terminal; this conversation is not
+                  forwarded.
+                </span>
+              </div>
+            )}
+            {terminalVisible ? (
+              <Suspense
+                fallback={
+                  <div className="editor-empty">Loading local terminal…</div>
+                }
+              >
+                <ClaudeTerminal
+                  onActive={setTerminalActive}
+                  theme={appearance.resolved}
+                />
+              </Suspense>
+            ) : (
+              <>
+                <div className="agent-content" ref={scrollRef}>
+                  {messages.length === 0 ? (
+                    <div className="welcome">
+                      <h1>
+                        What should we build{workspace ? " in " : ""}
+                        {workspace && (
+                          <ComposerPopover
+                            id="project-heading-menu"
+                            label="Choose project"
+                            open={composerMenu === "project-heading"}
+                            onToggle={() =>
+                              toggleComposerMenu("project-heading")
+                            }
+                            onClose={() => setComposerMenu(null)}
+                            disabled={!!selectedSession}
+                            placement="below"
+                            trigger={
+                              <>
+                                <span className="welcome-project">
+                                  {workspace}
+                                </span>
+                                <ChevronDown size={21} />
+                              </>
+                            }
+                          >
+                            {projectOptions}
+                          </ComposerPopover>
+                        )}
+                        ?
+                      </h1>
+                      {!workspace && (
                         <button
-                          role="tab"
-                          aria-selected={tab.path === activePath}
-                          title={tab.path}
-                          onClick={() => setActivePath(tab.path)}
+                          className="welcome-choose"
+                          onClick={() => toggleComposerMenu("project-footer")}
                         >
-                          {tab.path.split("/").at(-1)}
-                          {tab.text !== tab.original ? " ●" : ""}
+                          Choose a local project to begin
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="messages">
+                      {messages.map((m, i) => (
+                        <div
+                          className={"message " + m.kind}
+                          key={m.itemId ?? i}
+                        >
+                          <span className="message-label">
+                            {m.kind === "user"
+                              ? "You"
+                              : m.kind === "message"
+                                ? "Codex"
+                                : m.kind === "error"
+                                  ? "Error"
+                                  : "Status"}
+                          </span>
+                          {m.kind === "message" ? (
+                            <Suspense fallback={<p>Rendering message…</p>}>
+                              <AgentMessage
+                                text={m.text}
+                                theme={appearance.resolved}
+                              />
+                            </Suspense>
+                          ) : (
+                            <p>{m.text}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {approvals.map((a) => (
+                    <section
+                      className="approval-card"
+                      key={a.token}
+                      aria-label="Agent approval"
+                    >
+                      <div className="approval-title">
+                        <Info size={16} /> Provider approval required
+                      </div>
+                      <p>{a.method}</p>
+                      <pre>{a.details}</pre>
+                      <div className="approval-actions">
+                        <button
+                          className="secondary"
+                          onClick={() => decide(a.token, "decline")}
+                        >
+                          Decline
                         </button>
                         <button
-                          aria-label={`Close ${tab.path}`}
-                          title={`Close ${tab.path}`}
-                          onClick={() => closeTab(tab.path)}
+                          className="secondary"
+                          onClick={() => decide(a.token, "cancel")}
+                        >
+                          Cancel turn
+                        </button>
+                        <button
+                          className="primary"
+                          disabled={!a.allow}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Approve this specific provider action once? It may run outside the original sandbox.",
+                              )
+                            )
+                              void decide(a.token, "accept");
+                          }}
+                        >
+                          Approve once
+                        </button>
+                      </div>
+                    </section>
+                  ))}
+                </div>
+                <div className="composer-wrap">
+                  <div className="composer">
+                    <textarea
+                      ref={promptRef}
+                      aria-label="Agent prompt"
+                      value={prompt}
+                      onChange={(e) => setPrompt(e.target.value)}
+                      onKeyDown={(e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                          e.preventDefault();
+                          void start();
+                        }
+                      }}
+                      placeholder="Describe what you'd like to work on…"
+                      maxLength={30000}
+                    />
+                    <div className="composer-actions">
+                      <div className="provider-chip">
+                        <ComposerPopover
+                          id="provider-menu"
+                          label="Agent provider"
+                          open={composerMenu === "provider"}
+                          onToggle={() => toggleComposerMenu("provider")}
+                          onClose={() => setComposerMenu(null)}
+                          disabled={running || discovering || terminalActive}
+                          trigger={
+                            <>
+                              Codex <ChevronDown size={14} />
+                            </>
+                          }
+                        >
+                          <div className="composer-menu-section">
+                            <small>Agent</small>
+                            <button
+                              className="composer-menu-item"
+                              onClick={() => setComposerMenu(null)}
+                            >
+                              <Code2 size={15} /> Codex{" "}
+                              <Check size={14} className="menu-check" />
+                            </button>
+                            <button
+                              className="composer-menu-item"
+                              disabled={
+                                !native || !workspace || !claude?.installed
+                              }
+                              onClick={() => {
+                                setComposerMenu(null);
+                                setTerminalVisible(true);
+                              }}
+                            >
+                              <Terminal size={15} /> Claude Code terminal
+                            </button>
+                          </div>
+                        </ComposerPopover>
+                        <ComposerPopover
+                          id="model-menu"
+                          label="Codex model and reasoning"
+                          open={composerMenu === "model"}
+                          onToggle={() => toggleComposerMenu("model")}
+                          onClose={() => setComposerMenu(null)}
+                          disabled={running || discovering}
+                          className="model-popover"
+                          trigger={
+                            <>
+                              <Code2 size={15} />{" "}
+                              {selectedModel?.name ?? "CLI default"}{" "}
+                              <span className="composer-trigger-muted">
+                                {effort ?? "Default effort"}
+                              </span>
+                              <ChevronDown size={14} />
+                            </>
+                          }
+                        >
+                          <div className="model-menu-layout">
+                            <div className="model-menu-models">
+                              <input
+                                autoFocus
+                                className="composer-menu-search"
+                                aria-label="Search models"
+                                placeholder="Search models…"
+                                value={modelQuery}
+                                onChange={(e) => setModelQuery(e.target.value)}
+                              />
+                              <div className="composer-menu-scroll">
+                                {"CLI default"
+                                  .toLowerCase()
+                                  .includes(modelQuery.toLowerCase()) && (
+                                  <button
+                                    className="composer-menu-item"
+                                    onClick={() => {
+                                      setModel(null);
+                                      setEffort(null);
+                                    }}
+                                  >
+                                    <span>CLI default</span>
+                                    {!model && (
+                                      <Check size={14} className="menu-check" />
+                                    )}
+                                  </button>
+                                )}
+                                {models
+                                  .filter((m) =>
+                                    m.name
+                                      .toLowerCase()
+                                      .includes(modelQuery.toLowerCase()),
+                                  )
+                                  .map((m) => (
+                                    <button
+                                      key={m.id}
+                                      className="composer-menu-item"
+                                      onClick={() => {
+                                        setModel(m.id);
+                                        setEffort(null);
+                                      }}
+                                    >
+                                      <Code2 size={15} />
+                                      <span>{m.name}</span>
+                                      {model === m.id && (
+                                        <Check
+                                          size={14}
+                                          className="menu-check"
+                                        />
+                                      )}
+                                    </button>
+                                  ))}
+                                {models.length === 0 && (
+                                  <p className="composer-menu-help">
+                                    Load the installed CLI catalog to choose a
+                                    model.
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                className="composer-menu-item composer-menu-add"
+                                onClick={() => void listModels()}
+                                disabled={
+                                  !native ||
+                                  !workspace ||
+                                  !codex?.installed ||
+                                  discovering
+                                }
+                              >
+                                <RefreshCw size={14} />{" "}
+                                {discovering
+                                  ? "Loading…"
+                                  : "Load available models"}
+                              </button>
+                            </div>
+                            <div className="model-menu-efforts">
+                              <small>Reasoning</small>
+                              <button
+                                className="composer-menu-item"
+                                onClick={() => setEffort(null)}
+                              >
+                                CLI default{" "}
+                                {!effort && (
+                                  <Check size={14} className="menu-check" />
+                                )}
+                              </button>
+                              {modelEfforts.map((value) => (
+                                <button
+                                  key={value}
+                                  className="composer-menu-item"
+                                  onClick={() => setEffort(value)}
+                                >
+                                  {value}
+                                  {effort === value && (
+                                    <Check size={14} className="menu-check" />
+                                  )}
+                                </button>
+                              ))}
+                              {modelEfforts.length === 0 && (
+                                <p className="composer-menu-help">
+                                  Effort options come from the selected model.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </ComposerPopover>
+                      </div>
+                      {running ? (
+                        <button className="primary" onClick={cancel}>
+                          <Square size={16} /> Stop
+                        </button>
+                      ) : (
+                        <button
+                          className="primary"
+                          onClick={start}
+                          disabled={
+                            !native ||
+                            discovering ||
+                            !codex?.runnable ||
+                            !workspace ||
+                            !prompt.trim()
+                          }
+                        >
+                          <Send size={15} /> Send
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="composer-context">
+                    <ComposerPopover
+                      id="project-footer-menu"
+                      label={
+                        selectedSession
+                          ? "Project fixed for this thread"
+                          : "Choose project"
+                      }
+                      open={composerMenu === "project-footer"}
+                      onToggle={() => toggleComposerMenu("project-footer")}
+                      onClose={() => setComposerMenu(null)}
+                      disabled={
+                        running ||
+                        discovering ||
+                        terminalActive ||
+                        loadingSession ||
+                        !!selectedSession
+                      }
+                      trigger={
+                        <>
+                          <FolderOpen size={14} />{" "}
+                          {workspace || "Choose project"}{" "}
+                          {selectedSession ? (
+                            <LockKeyhole size={13} />
+                          ) : (
+                            <ChevronDown size={13} />
+                          )}
+                        </>
+                      }
+                    >
+                      {projectOptions}
+                    </ComposerPopover>
+                    <ComposerPopover
+                      id="access-menu"
+                      label="Agent access"
+                      className="access-popover"
+                      open={composerMenu === "access"}
+                      onToggle={() => toggleComposerMenu("access")}
+                      onClose={() => setComposerMenu(null)}
+                      disabled={running || discovering}
+                      trigger={
+                        <>
+                          {writable ? (
+                            <Pencil size={14} />
+                          ) : (
+                            <LockKeyhole size={14} />
+                          )}{" "}
+                          {writable ? "Workspace write" : "Read-only sandbox"}{" "}
+                          <ChevronDown size={13} />
+                        </>
+                      }
+                    >
+                      <div className="composer-menu-section">
+                        <small>Codex sandbox · approval on request</small>
+                        <button
+                          className="composer-menu-item"
+                          onClick={() => {
+                            setWritable(false);
+                            setComposerMenu(null);
+                          }}
+                        >
+                          <LockKeyhole size={16} />
+                          <span>
+                            <strong>Read-only sandbox</strong>
+                            <small>
+                              Inspect files. Commands or edits need approval.
+                            </small>
+                          </span>
+                          {!writable && (
+                            <Check size={14} className="menu-check" />
+                          )}
+                        </button>
+                        <button
+                          className="composer-menu-item"
+                          onClick={() => {
+                            setWritable(true);
+                            setComposerMenu(null);
+                          }}
+                        >
+                          <Pencil size={16} />
+                          <span>
+                            <strong>Workspace write</strong>
+                            <small>
+                              Edit the selected workspace; ask for actions
+                              outside it.
+                            </small>
+                          </span>
+                          {writable && (
+                            <Check size={14} className="menu-check" />
+                          )}
+                        </button>
+                      </div>
+                    </ComposerPopover>
+                  </div>
+                  <div className="composer-note">
+                    Agents can make mistakes. Review their work and approval
+                    requests before applying changes.
+                  </div>
+                </div>
+              </>
+            )}
+          </main>
+          <div
+            className="pane-resizer vertical editor-resizer"
+            role="separator"
+            tabIndex={0}
+            aria-label="Resize editor panel"
+            aria-orientation="vertical"
+            aria-valuenow={Math.round(editorWidth)}
+            aria-valuemin={190}
+            aria-valuemax={520}
+            onPointerDown={(e) => resize("editor", e)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft")
+                setEditorWidth(
+                  Math.max(
+                    190,
+                    Math.min(
+                      520,
+                      editorWidth +
+                        (panelOrder.indexOf("explorer") >
+                        panelOrder.indexOf("content")
+                          ? 20
+                          : -20),
+                    ),
+                  ),
+                );
+              if (e.key === "ArrowRight")
+                setEditorWidth(
+                  Math.max(
+                    190,
+                    Math.min(
+                      520,
+                      editorWidth +
+                        (panelOrder.indexOf("explorer") >
+                        panelOrder.indexOf("content")
+                          ? -20
+                          : 20),
+                    ),
+                  ),
+                );
+            }}
+          />
+          <section
+            className={
+              "editor-pane " + (mobilePane === "agent" ? "mobile-hidden" : "")
+            }
+          >
+            <div className="pane-top editor-top">
+              <div>
+                <h2>Workspace</h2>
+                <small>Manual editor</small>
+              </div>
+              <div className="pane-controls">
+                <button
+                  className="icon-button"
+                  title="Search workspace"
+                  disabled={!workspace}
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSearchHits([]);
+                    setSearchMode(true);
+                  }}
+                >
+                  <Search size={15} />
+                </button>
+                <button
+                  className="icon-button"
+                  title="Move or rename selected"
+                  aria-label="Move or rename selected"
+                  disabled={!selectedEntry}
+                  onClick={() => {
+                    setMovePath(selectedEntry?.path ?? "");
+                    setMoveMode(true);
+                  }}
+                >
+                  Move
+                </button>
+                <button
+                  className="icon-button"
+                  title="Remove selected empty folder"
+                  disabled={!selectedEntry?.directory}
+                  onClick={removeSelectedDirectory}
+                >
+                  <Trash2 size={15} />
+                </button>
+                <button
+                  className="icon-button"
+                  title="Refresh files"
+                  disabled={!workspace}
+                  onClick={refreshAll}
+                >
+                  <RefreshCw size={15} />
+                </button>
+                <button
+                  className="icon-button"
+                  title="Create folder"
+                  disabled={!workspace}
+                  onClick={() => {
+                    setNewPath("");
+                    setNewDirectoryMode(true);
+                  }}
+                >
+                  <Folder size={16} />
+                  <Plus size={11} />
+                </button>
+                <button
+                  className="icon-button"
+                  title="Create file"
+                  disabled={!workspace}
+                  onClick={() => {
+                    setNewPath("");
+                    setCreateMode(true);
+                  }}
+                >
+                  <Plus size={19} />
+                </button>
+              </div>
+            </div>
+            <div className="editor-body">
+              <div className="file-tree">
+                <div className="explorer-title">
+                  <ChevronDown size={14} />
+                  <b>EXPLORER</b>
+                  <span>{workspace || "No folder"}</span>
+                </div>
+                {workspace ? (
+                  tree("")
+                ) : (
+                  <div className="tree-empty">
+                    <p>No folder selected.</p>
+                    <button className="secondary" onClick={openWorkspace}>
+                      <FolderOpen size={14} /> Open folder
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="file-tab">
+                <div
+                  className="open-tabs"
+                  role="tablist"
+                  aria-label="Sessions and open files"
+                >
+                  <div className="open-tab">
+                    <button
+                      role="tab"
+                      aria-selected={!activePath && !selectedSession}
+                      onClick={() =>
+                        selectedSession
+                          ? void selectSession(null)
+                          : setActivePath(null)
+                      }
+                    >
+                      <Plus size={13} /> New session
+                    </button>
+                  </div>
+                  {openSessionIds.map((id) => {
+                    const session = sessions.find((s) => s.id === id);
+                    return session ? (
+                      <div className="open-tab" key={id}>
+                        <button
+                          role="tab"
+                          aria-selected={!activePath && selectedSession === id}
+                          title={session.title}
+                          onClick={() =>
+                            id === selectedSession
+                              ? setActivePath(null)
+                              : void selectSession(id)
+                          }
+                        >
+                          <MessageSquare size={13} /> {session.title}
+                        </button>
+                        <button
+                          aria-label={`Close session tab ${session.title}`}
+                          onClick={() => {
+                            setOpenSessionIds((all) =>
+                              all.filter((value) => value !== id),
+                            );
+                            if (selectedSession === id)
+                              void selectSession(null);
+                          }}
                         >
                           ×
                         </button>
                       </div>
-                    ))}
-                  </div>
+                    ) : null;
+                  })}
+                  {buffers.map((tab) => (
+                    <div className="open-tab" key={tab.path}>
+                      <button
+                        role="tab"
+                        aria-selected={tab.path === activePath}
+                        title={tab.path}
+                        onClick={() => setActivePath(tab.path)}
+                      >
+                        {tab.path.split("/").at(-1)}
+                        {tab.text !== tab.original ? " ●" : ""}
+                      </button>
+                      <button
+                        aria-label={`Close ${tab.path}`}
+                        title={`Close ${tab.path}`}
+                        onClick={() => closeTab(tab.path)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                {buffer && (
                   <div className="tab-actions">
+                    {/\.(?:md|markdown|html?|xhtml)$/i.test(buffer.path) && (
+                      <button
+                        className="view-toggle"
+                        aria-label="Toggle preview"
+                        aria-pressed={previewPath === buffer.path}
+                        onClick={() =>
+                          setPreviewPath(
+                            previewPath === buffer.path ? null : buffer.path,
+                          )
+                        }
+                      >
+                        {previewPath === buffer.path ? "Source" : "Preview"}
+                      </button>
+                    )}
                     {diskChanged && (
                       <button
                         className="icon-button"
@@ -1690,54 +2048,51 @@ function App() {
                       <Trash2 size={15} />
                     </button>
                   </div>
-                </>
+                )}
+              </div>
+              {buffer && previewPath === buffer.path ? (
+                <FilePreview path={buffer.path} content={buffer.text} />
+              ) : buffer ? (
+                <Suspense
+                  fallback={<div className="editor-empty">Loading editor…</div>}
+                >
+                  <Editor
+                    key={buffer.path}
+                    path={buffer.path}
+                    content={buffer.text}
+                    theme={appearance.resolved}
+                    onChange={(text) =>
+                      setBuffers((all) =>
+                        all.map((b) =>
+                          b.path === buffer.path ? { ...b, text } : b,
+                        ),
+                      )
+                    }
+                    onSave={save}
+                  />
+                </Suspense>
               ) : (
-                <>
-                  <Code2 size={15} />
-                  <span>Editor</span>
-                </>
+                <div className="editor-empty">
+                  <div>
+                    <FileCode2 size={37} />
+                    <h3>Make it yours.</h3>
+                    <p>Select a file to edit, or create a new one.</p>
+                    <button
+                      className="secondary"
+                      disabled={!workspace}
+                      onClick={() => {
+                        setNewPath("");
+                        setCreateMode(true);
+                      }}
+                    >
+                      <Plus size={15} /> New file
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
-            {buffer ? (
-              <Suspense
-                fallback={<div className="editor-empty">Loading editor…</div>}
-              >
-                <Editor
-                  key={buffer.path}
-                  path={buffer.path}
-                  content={buffer.text}
-                  theme={appearance.resolved}
-                  onChange={(text) =>
-                    setBuffers((all) =>
-                      all.map((b) =>
-                        b.path === buffer.path ? { ...b, text } : b,
-                      ),
-                    )
-                  }
-                  onSave={save}
-                />
-              </Suspense>
-            ) : (
-              <div className="editor-empty">
-                <div>
-                  <FileCode2 size={37} />
-                  <h3>Make it yours.</h3>
-                  <p>Select a file to edit, or create a new one.</p>
-                  <button
-                    className="secondary"
-                    disabled={!workspace}
-                    onClick={() => {
-                      setNewPath("");
-                      setCreateMode(true);
-                    }}
-                  >
-                    <Plus size={15} /> New file
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
       <nav className="mobile-toggle">
         <button
@@ -1761,11 +2116,49 @@ function App() {
             {error ? <Info size={13} /> : <CheckCircle2 size={13} />} {notice}
           </span>
         </span>
-        <span>
-          {buffer ? (dirty ? "Unsaved" : "Saved") : "UTF-8"}{" "}
-          <span className="status-divider" /> Mate 0.2.0-alpha.1
-        </span>
+        <span>{buffer ? (dirty ? "Unsaved" : "Saved") : "UTF-8"}</span>
       </footer>
+      {newProjectMode && (
+        <Modal title="Create project" onClose={() => setNewProjectMode(false)}>
+          <p>
+            Name the new project, then choose the parent folder where Mate
+            should create it.
+          </p>
+          <label>
+            Project name
+            <input
+              autoFocus
+              maxLength={80}
+              aria-label="Project name"
+              value={newProjectName}
+              onChange={(e) => setNewProjectName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void createProject();
+              }}
+              placeholder="my-project"
+            />
+          </label>
+          <div className="modal-actions">
+            <button
+              className="secondary"
+              onClick={() => setNewProjectMode(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={
+                !native ||
+                !validatePath(newProjectName) ||
+                newProjectName.includes("/")
+              }
+              onClick={() => void createProject()}
+            >
+              Choose parent folder…
+            </button>
+          </div>
+        </Modal>
+      )}
       {createMode && (
         <Modal title="Create a file" onClose={() => setCreateMode(false)}>
           <p>
@@ -1963,19 +2356,33 @@ function App() {
                 <>
                   <h3>General</h3>
                   <div className="settings-card">
-                    <strong>Sessions by project</strong>
+                    <strong>Projects</strong>
                     <p>
-                      Start with a project and a task. Sessions remain available
-                      in the sidebar across projects.
+                      Open a local folder or create a project inside a folder
+                      you choose.
                     </p>
-                  </div>
-                  <div className="settings-card">
-                    <strong>Review before changes</strong>
-                    <p>
-                      New Codex sessions start read-only. Workspace write
-                      requires an explicit choice in the composer; provider
-                      actions still ask for approval.
-                    </p>
+                    <div className="settings-actions">
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          setShowSettings(false);
+                          void openWorkspace();
+                        }}
+                      >
+                        Open folder…
+                      </button>
+                      <button
+                        className="secondary"
+                        disabled={!native}
+                        onClick={() => {
+                          setShowSettings(false);
+                          setNewProjectName("");
+                          setNewProjectMode(true);
+                        }}
+                      >
+                        Create project…
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
@@ -2003,6 +2410,113 @@ function App() {
                         <option value="dark">Dark</option>
                       </select>
                     </label>
+                  </div>
+                  <div className="settings-card">
+                    <strong>Color palette</strong>
+                    <p>
+                      Edit semantic colors for light and dark mode. Text colors
+                      need readable contrast before applying.
+                    </p>
+                    <div className="settings-actions">
+                      <label>
+                        Palette mode{" "}
+                        <select
+                          aria-label="Palette mode"
+                          value={paletteMode}
+                          onChange={(e) =>
+                            setPaletteMode(e.target.value as "light" | "dark")
+                          }
+                        >
+                          <option value="light">Light</option>
+                          <option value="dark">Dark</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="palette-grid">
+                      {colorKeys.map((key) => (
+                        <label key={key}>
+                          <span>{key}</span>
+                          <input
+                            aria-label={`${paletteMode} ${key} color`}
+                            type="color"
+                            value={paletteDraft[paletteMode][key]}
+                            onChange={(e) =>
+                              setPaletteDraft((p) => ({
+                                ...p,
+                                [paletteMode]: {
+                                  ...p[paletteMode],
+                                  [key]: e.target.value,
+                                },
+                              }))
+                            }
+                          />
+                          <code>{paletteDraft[paletteMode][key]}</code>
+                        </label>
+                      ))}
+                    </div>
+                    {paletteError && (
+                      <p className="error-text" role="alert">
+                        {paletteError}
+                      </p>
+                    )}
+                    <div className="settings-actions">
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          try {
+                            appearance.setPalette(
+                              validatePalette(paletteDraft),
+                            );
+                            setPaletteError("");
+                            status("Palette applied");
+                          } catch (e) {
+                            setPaletteError(
+                              String(e instanceof Error ? e.message : e),
+                            );
+                          }
+                        }}
+                      >
+                        Apply palette
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          appearance.setPalette(null);
+                          setPaletteDraft(defaultPalette);
+                          setPaletteError("");
+                        }}
+                      >
+                        Reset colors
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => void importPalette()}
+                      >
+                        Import JSON…
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => void exportPalette()}
+                      >
+                        Export JSON…
+                      </button>
+                      <input
+                        ref={paletteInput}
+                        className="visually-hidden"
+                        type="file"
+                        accept=".json,application/json"
+                        aria-label="Palette JSON file"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            if (file.size > 16384)
+                              setPaletteError("Palette is too large");
+                            else importPaletteText(await file.text());
+                          }
+                          e.target.value = "";
+                        }}
+                      />
+                    </div>
                   </div>
                 </>
               )}
@@ -2035,27 +2549,95 @@ function App() {
                 <>
                   <h3>Layout</h3>
                   <div className="settings-card">
+                    <strong>Panel order</strong>
+                    <p>
+                      Choose what appears on the left, in the middle and on the
+                      right.
+                    </p>
+                    <div className="panel-order">
+                      {panelOrder.map((role, index) => (
+                        <label key={index}>
+                          {["Left", "Middle", "Right"][index]}
+                          <select
+                            aria-label={`${["Left", "Middle", "Right"][index]} panel`}
+                            value={role}
+                            onChange={(e) => {
+                              const target = e.target.value as Panel;
+                              setPanelOrder((old) => {
+                                const next = [...old];
+                                const other = next.indexOf(target);
+                                next[other] = role;
+                                next[index] = target;
+                                return next;
+                              });
+                            }}
+                          >
+                            <option value="sessions">Sessions</option>
+                            <option value="content">Chat and files</option>
+                            <option value="explorer">Explorer</option>
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="settings-actions">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={sidebar}
+                          onChange={(e) => setSidebar(e.target.checked)}
+                        />{" "}
+                        Show sessions
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={explorerVisible}
+                          onChange={(e) => setExplorerVisible(e.target.checked)}
+                        />{" "}
+                        Show explorer
+                      </label>
+                    </div>
+                  </div>
+                  <div className="settings-card">
                     <strong>Adjust panels</strong>
                     <p>
-                      Drag the separators between sessions, conversation and
-                      editor, or use the arrow keys while a separator is
+                      Drag the separators between sessions, explorer and
+                      content, or use the arrow keys while a separator is
                       focused.
                     </p>
                     <p>
-                      Sessions: {Math.round(sidebarWidth)} px · Editor:{" "}
-                      {Math.round(editorWidth)} px · Explorer:{" "}
-                      {Math.round(explorerHeight)} px
+                      Sessions: {Math.round(sidebarWidth)} px · Explorer:{" "}
+                      {Math.round(editorWidth)} px
                     </p>
                     <button
                       className="secondary"
                       onClick={() => {
                         setSidebarWidth(226);
-                        setEditorWidth(620);
-                        setExplorerHeight(185);
+                        setEditorWidth(260);
+                        setPanelOrder(defaultPanels);
+                        setSidebar(true);
+                        setExplorerVisible(true);
                       }}
                     >
                       Reset panel sizes
                     </button>
+                  </div>
+                  <div className="settings-card">
+                    <strong>Keyboard shortcuts</strong>
+                    <div className="shortcut-list">
+                      <span>Toggle sessions</span>
+                      <kbd>Ctrl/⌘ + Alt + 1</kbd>
+                      <span>Toggle explorer</span>
+                      <kbd>Ctrl/⌘ + Alt + 2</kbd>
+                      <span>Find a file</span>
+                      <kbd>Ctrl/⌘ + P</kbd>
+                      <span>Close file tab</span>
+                      <kbd>Ctrl/⌘ + W</kbd>
+                      <span>Next file tab</span>
+                      <kbd>Ctrl/⌘ + Tab</kbd>
+                      <span>Save file</span>
+                      <kbd>Ctrl/⌘ + S</kbd>
+                    </div>
                   </div>
                 </>
               )}

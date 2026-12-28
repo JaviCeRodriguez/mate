@@ -1189,7 +1189,7 @@ function App() {
             </b>
             <small>Made in Argentina 🧉</small>
           </div>
-          <span className="badge">0.2.0-alpha.2</span>
+          <span className="badge">0.2.0-alpha.3</span>
         </div>
         <div className="top-location">
           <FolderOpen size={15} />

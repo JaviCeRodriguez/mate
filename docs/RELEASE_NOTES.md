@@ -1,4 +1,4 @@
-## Mate desktop alpha - 0.2.0-alpha.2
+## Mate desktop alpha - 0.2.0-alpha.3
 
 **Early public evaluation build, not production-ready.** Independently developed in Argentina, MIT-licensed. Use a disposable project first.
 

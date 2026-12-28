@@ -1,6 +1,6 @@
 [package]
 name = "mate"
-version = "0.2.0-alpha.2"
+version = "0.2.0-alpha.3"
 edition = "2021"
 description = "Mate – local-first open-source coding workspace"
 license = "MIT"

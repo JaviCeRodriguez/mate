@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
-const version = "0.2.0-alpha.2";
+const version = "0.0.0-alpha.0";
 const names = [
   `Mate-${version}-windows-x64-setup.exe`,
   `Mate-${version}-macos-arm64.dmg`,

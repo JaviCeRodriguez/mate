@@ -1,5 +1,13 @@
 # Verification log
 
+## Session-first navigation increment (2026-12-28)
+
+Windows local check: `npm run check:desktop` passed (8 frontend tests, 19 Rust tests; 2 Rust tests intentionally ignored), all 4 Playwright browser preview tests passed, and `npm run tauri build -- --no-bundle` produced the native executable. Native Mate window displayed the new session-first landing. Synthetic app-server replay covered `thread/read`; no paid provider turn, real CLI history read, Claude authentication or cross-provider handoff was executed. Native GUI session switching/status/archive and panel drag need user validation. See [manual test](M2-MANUAL-TEST.md) and [ADR-006](adr/006-session-first-navigation.md).
+
+## M2 editor increment (2026-12-28)
+
+Windows local core and browser preview: `npm run check:desktop` passed (8 Vitest, 17 Rust; 2 Rust tests ignored intentionally), all 3 Playwright tests passed, and `npm run tauri build -- --no-bundle` produced the Windows native executable. Native operations cover scoped folder create/remove and move, conflict-preserving save, bounded search, and blocked hidden/traversal paths. Browser preview test covers tabs, folder create, move and search. Native GUI click-through and cross-platform matrix for these changes remain pending. See [manual test](M2-MANUAL-TEST.md). No provider turn was run for this increment.
+
 2026-12-27: Windows x64, Node 24.13.1, Rust 1.99.1 and MSVC Build Tools. Native Cargo tests: 4 passing (scope traversal, CRUD and conflict protection, no directory delete, fixed CLI arguments). Frontend Vitest: 3 passing. Windows Codex CLI 0.162.1 found; no inference or account credentials used. Client authentication and real provider turn are not verified. Claude Code absent on this test machine. macOS Intel / ARM and Linux rely on CI runners; no cross-platform certification or performance measurements yet.
 
 Browser Playwright smoke tests: 2 passing (fixture file create/edit/save/reopen/delete; agent unavailable in browser and screenshot). Production npm audit: 0 known vulnerabilities. Preview is a fixture and not an authenticated native provider turn.

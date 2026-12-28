@@ -1,8 +1,27 @@
+mod projects;
 mod protocol;
 mod provider;
 mod sessions;
 mod terminal;
 mod workspace;
+#[cfg(test)]
+mod root_switch_tests {
+    use super::*;
+
+    #[test]
+    fn active_run_blocks_project_switch() {
+        let state = MateState::default();
+        let (sender, _receiver) = mpsc::sync_channel(1);
+        *state.run.lock().unwrap() = Some(provider::RunControl {
+            id: "test".into(),
+            cancel: Arc::new(AtomicBool::new(false)),
+            sender,
+            terminal: false,
+        });
+        assert!(activate_root(&state, PathBuf::from("blocked")).is_err());
+        assert!(state.root.lock().unwrap().is_none());
+    }
+}
 use serde::Serialize;
 use std::{
     path::PathBuf,
@@ -27,12 +46,27 @@ fn root(state: &MateState) -> Result<PathBuf, String> {
         .clone()
         .ok_or("Open a workspace first".into())
 }
+fn activate_root(state: &MateState, selected: PathBuf) -> Result<(), String> {
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    if active.is_some() {
+        return Err("Stop active provider before switching projects".into());
+    }
+    *state.root.lock().map_err(|e| e.to_string())? = Some(selected);
+    Ok(())
+}
 fn storage(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("sessions"))
+}
+fn project_storage(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("projects"))
 }
 #[derive(Serialize)]
 struct WorkspaceInfo {
@@ -52,20 +86,47 @@ async fn open_workspace(app: AppHandle) -> Result<Option<WorkspaceInfo>, String>
     let folder = path.into_path().map_err(|e| e.to_string())?;
     let selected = workspace::canonical_root(&folder)?;
     let state = app.state::<MateState>();
-    let active = state.run.lock().map_err(|e| e.to_string())?;
-    if active.is_some() {
-        return Err("Cancel the active provider before changing workspace".into());
-    }
-    let name = folder
+    let name = selected
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Workspace".into());
-    *state.root.lock().map_err(|e| e.to_string())? = Some(selected);
+    activate_root(&state, selected.clone())?;
+    if let Ok(dir) = project_storage(&app) {
+        let _ = projects::remember(&dir, &selected);
+    }
     Ok(Some(WorkspaceInfo { name }))
+}
+#[tauri::command]
+fn list_recent_projects(app: AppHandle) -> Result<Vec<projects::ProjectInfo>, String> {
+    projects::list(&project_storage(&app)?)
+}
+#[tauri::command]
+fn open_recent_project(
+    app: AppHandle,
+    state: State<MateState>,
+    id: String,
+) -> Result<WorkspaceInfo, String> {
+    let selected = projects::open(&project_storage(&app)?, &id)?;
+    let name = selected
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Project".into());
+    activate_root(&state, selected.clone())?;
+    if let Ok(dir) = project_storage(&app) {
+        let _ = projects::remember(&dir, &selected);
+    }
+    Ok(WorkspaceInfo { name })
 }
 #[tauri::command]
 fn list_files(state: State<MateState>, relative: String) -> Result<Vec<workspace::Entry>, String> {
     workspace::list(&root(&state)?, &relative)
+}
+#[tauri::command]
+fn search_files(
+    state: State<MateState>,
+    query: String,
+) -> Result<Vec<workspace::SearchHit>, String> {
+    workspace::search(&root(&state)?, &query)
 }
 #[tauri::command]
 fn read_file(state: State<MateState>, relative: String) -> Result<String, String> {
@@ -74,6 +135,18 @@ fn read_file(state: State<MateState>, relative: String) -> Result<String, String
 #[tauri::command]
 fn create_file(state: State<MateState>, relative: String) -> Result<(), String> {
     workspace::create(&root(&state)?, &relative)
+}
+#[tauri::command]
+fn create_directory(state: State<MateState>, relative: String) -> Result<(), String> {
+    workspace::create_dir(&root(&state)?, &relative)
+}
+#[tauri::command]
+fn remove_directory(state: State<MateState>, relative: String) -> Result<(), String> {
+    workspace::remove_dir(&root(&state)?, &relative)
+}
+#[tauri::command]
+fn move_entry(state: State<MateState>, from: String, to: String) -> Result<(), String> {
+    workspace::move_entry(&root(&state)?, &from, &to)
 }
 #[tauri::command]
 fn save_file(
@@ -97,11 +170,35 @@ fn get_providers() -> Vec<provider::Provider> {
     provider::providers()
 }
 #[tauri::command]
-fn list_sessions(
+fn list_sessions(app: AppHandle) -> Result<Vec<sessions::SessionInfo>, String> {
+    Ok(sessions::list_all(&storage(&app)?))
+}
+#[tauri::command]
+fn open_saved_session(
     app: AppHandle,
     state: State<MateState>,
-) -> Result<Vec<sessions::SessionInfo>, String> {
-    Ok(sessions::list(&storage(&app)?, &root(&state)?))
+    id: String,
+) -> Result<WorkspaceInfo, String> {
+    let selected = sessions::root_for_session(&storage(&app)?, &id)?;
+    let name = selected
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Project".into());
+    activate_root(&state, selected.clone())?;
+    if let Ok(dir) = project_storage(&app) {
+        let _ = projects::remember(&dir, &selected);
+    }
+    Ok(WorkspaceInfo { name })
+}
+#[tauri::command]
+fn update_session(
+    app: AppHandle,
+    id: String,
+    title: Option<String>,
+    status: Option<sessions::SessionStatus>,
+    archived: Option<bool>,
+) -> Result<sessions::SessionInfo, String> {
+    sessions::update(&storage(&app)?, &id, title.as_deref(), status, archived)
 }
 #[tauri::command]
 async fn discover_models(app: AppHandle) -> Result<Vec<provider::Model>, String> {
@@ -132,6 +229,40 @@ async fn discover_models(app: AppHandle) -> Result<Vec<provider::Model>, String>
     result?
 }
 #[tauri::command]
+async fn read_session_history(
+    app: AppHandle,
+    id: String,
+) -> Result<Vec<provider::HistoryMessage>, String> {
+    let state = app.state::<MateState>();
+    let dir = storage(&app)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let stored = state.run.clone();
+    let folder;
+    {
+        let mut active = stored.lock().map_err(|e| e.to_string())?;
+        if active.is_some() {
+            return Err("Stop active provider first".into());
+        }
+        folder = root(&state)?;
+        *active = Some(provider::RunControl {
+            id: "history-read".into(),
+            cancel: cancel.clone(),
+            sender: tx,
+            terminal: false,
+        });
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        provider::read_history(&folder, &dir, &id, &cancel)
+    })
+    .await
+    .map_err(|e| e.to_string());
+    if let Ok(mut active) = stored.lock() {
+        *active = None;
+    }
+    result?
+}
+#[tauri::command]
 fn start_agent(
     app: AppHandle,
     state: State<MateState>,
@@ -139,6 +270,7 @@ fn start_agent(
     run_id: String,
     session_id: Option<String>,
     model: Option<String>,
+    effort: Option<String>,
     writable: bool,
 ) -> Result<(), String> {
     if prompt.trim().is_empty()
@@ -150,6 +282,13 @@ fn start_agent(
         || model
             .as_ref()
             .is_some_and(|m| m.is_empty() || m.len() > 128)
+        || effort.as_ref().is_some_and(|e| {
+            e.is_empty()
+                || e.len() > 32
+                || !e
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+        })
     {
         return Err("Invalid prompt, model or session ID".into());
     }
@@ -180,6 +319,7 @@ fn start_agent(
                 session_id,
                 prompt,
                 model,
+                effort,
                 writable,
             },
             cancel,
@@ -296,14 +436,23 @@ pub fn run() {
         .manage(MateState::default())
         .invoke_handler(tauri::generate_handler![
             open_workspace,
+            list_recent_projects,
+            open_recent_project,
             list_files,
+            search_files,
             read_file,
             create_file,
+            create_directory,
+            remove_directory,
+            move_entry,
             save_file,
             delete_file,
             get_providers,
             list_sessions,
+            open_saved_session,
+            update_session,
             discover_models,
+            read_session_history,
             start_agent,
             approve_agent,
             start_terminal,

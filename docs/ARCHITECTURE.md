@@ -14,7 +14,7 @@ flowchart LR
   R -.future.-> O[Own CLI / ACP models and local bots]
 ```
 
-The UI receives only scoped native IPC. The root is selected through a native dialog, not arbitrary renderer paths; files are lazy-listed and capped, UTF-8 only. Root state, thread metadata and process control stay in Rust. One active provider per window; switching workspace while active is refused.
+The UI receives only scoped native IPC. The root is selected through a native dialog or reopened from a locally saved session after canonical verification, not arbitrary renderer paths; files are lazy-listed and capped, UTF-8 only. Root state, thread metadata and process control stay in Rust. The sidebar lists sessions across projects. One active provider per window; switching project while active is refused.
 
 Codex generates the provider thread ID; Mate stores the association with the canonical workspace in local app-data (neutral title, timestamp, ID, path; no transcript). Each explicit turn starts a supervised app-server process with stdio, performs initialize/initialized, creates or resumes the selected thread, verifies server-confirmed cwd and sandbox/approval settings, then sends turn/start with read-only or explicit workspace-write. Original CLI persists session. Recent history returned by resume is clipped; full pagination still needed. Server notifications are scoped to active thread and turn, messages streamed and replaced by completed item, approval IDs retained in backend only. Unsupported critical server requests fail closed; no retry after unknown failure. Kill group after bounded interrupt or completion. No credentials read by Mate.
 
@@ -27,4 +27,6 @@ No network server, direct inference API, custom OAuth, credential proxy or telem
 - [ADR-002](adr/002-provider-boundary.md) – official CLI boundaries.
 - [ADR-003](adr/003-filesystem.md) – scoped native workspace.
 - [ADR-004](adr/004-agent-session-engine.md) – process lifecycle, approvals, and local metadata.
+- [ADR-005](adr/005-m2-workspace-editor.md) – bounded editor operations and their file boundary.
+- [ADR-006](adr/006-session-first-navigation.md) – project-scoped sessions, history read and panel sizing.
 - [Performance budget](PERFORMANCE.md).

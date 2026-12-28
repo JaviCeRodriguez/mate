@@ -1,6 +1,6 @@
 # Roadmap
 
-Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2026-12-27.
+Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2026-12-28.
 
 ## M0 – Desktop foundation
 - [x] Original three-pane Mate shell and lazy CodeMirror editor.
@@ -24,9 +24,14 @@ Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2
 - [ ] First on-demand alpha GitHub prerelease: Windows x64 installer and separate macOS Apple Silicon / Intel DMGs with verified checksums. Signed/notarized production releases remain future work.
 
 ## M2 – Full IDE
-- [ ] Tabs, rename/move/directories, search, file watchers, external-change conflicts and atomic save.
+- [x] Session-first landing and project picker, cross-project Codex sidebar with status/archive/search, user title edit, limited on-demand history read, catalog-based effort selection and resizable panels. Native GUI and provider-version checks still pending. See [ADR-006](docs/adr/006-session-first-navigation.md).
+- [x] Navigable Settings dialog with a persistent sidebar entry, local theme control, passive provider status and layout reset. Windows native Mate GUI inspected; other platforms and user testing pending. T3 Code component study and scope limits in [ADR-007](docs/adr/007-settings-surface.md).
+- [x] Task-first composer with searchable recent projects, native folder picker, provider/model/effort/permission menus, and local project registry with opaque IDs. Windows native GUI verified, including reopening a project with no session after a page reload; user and other-platform validation pending. See [ADR-008](docs/adr/008-composer-project-picker.md).
+- [ ] Agent-generated titles with explicit inference policy; reviewed Codex-to-Claude conversation handoff; structured Claude chat support; richer permission modes without bypassing approvals.
+- [x] Multiple open text tabs, single-directory create and empty-directory removal, file/folder move and rename, bounded text search, explicit external-change reload and temporary-file replacement save. Core tests and browser preview passed; native GUI validation pending. See [ADR-005](docs/adr/005-m2-workspace-editor.md).
+- [ ] Validate editor changes in native GUI and across target OSes; add real file watchers, conflict resolution, stronger race-safe filesystem handles and explorer truncation reporting.
 - [ ] Git diffs/staging, isolated worktrees, selectable terminal, language servers.
-- [ ] Keyboard-only workflows, expansion limits/virtualized explorer, configurable locale and UI.
+- [ ] Complete keyboard-only workflows and accessible explorer navigation, expansion limits/virtualized explorer, configurable locale and UI. Initial tab and search shortcuts are present.
 - [ ] Signed installers and safe update/undo workflows.
 - [ ] User-defined themes with constrained semantic token overrides and contrast validation, based on the [shared design system](design-system/README.md).
 

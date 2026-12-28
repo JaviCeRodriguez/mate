@@ -42,17 +42,27 @@ pub fn thread_request(
         request(2, "thread/start", params)
     }
 }
-pub fn turn_request(root: &str, thread_id: &str, prompt: &str, writable: bool) -> Value {
+pub fn turn_request(
+    root: &str,
+    thread_id: &str,
+    prompt: &str,
+    writable: bool,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Value {
     let policy = if writable {
         json!({"type":"workspaceWrite","networkAccess":false,"writableRoots":[root],"excludeSlashTmp":true,"excludeTmpdirEnvVar":true})
     } else {
         json!({"type":"readOnly","networkAccess":false})
     };
-    request(
-        3,
-        "turn/start",
-        json!({"threadId":thread_id,"cwd":root,"input":[{"type":"text","text":prompt}],"approvalPolicy":"on-request","approvalsReviewer":"user","sandboxPolicy":policy}),
-    )
+    let mut params = json!({"threadId":thread_id,"cwd":root,"input":[{"type":"text","text":prompt}],"approvalPolicy":"on-request","approvalsReviewer":"user","sandboxPolicy":policy});
+    if let Some(model) = model {
+        params["model"] = json!(model);
+    }
+    if let Some(effort) = effort {
+        params["effort"] = json!(effort);
+    }
+    request(3, "turn/start", params)
 }
 pub fn interrupt(thread: &str, turn: &str) -> Value {
     request(
@@ -63,6 +73,13 @@ pub fn interrupt(thread: &str, turn: &str) -> Value {
 }
 pub fn model_list() -> Value {
     request(2, "model/list", json!({"limit":100,"includeHidden":false}))
+}
+pub fn thread_read(thread_id: &str) -> Value {
+    request(
+        2,
+        "thread/read",
+        json!({"threadId":thread_id,"includeTurns":true}),
+    )
 }
 pub fn error_response(id: &Value) -> Value {
     json!({"id":id,"error":{"code":-32601,"message":"Request not supported by Mate; permission not granted"}})
@@ -298,12 +315,15 @@ mod tests {
         assert_eq!(t["method"], "thread/resume");
         assert_eq!(t["params"]["approvalPolicy"], "on-request");
         assert_eq!(t["params"]["approvalsReviewer"], "user");
-        let r = turn_request("root", "t", "prompt", false);
+        let r = turn_request("root", "t", "prompt", false, Some("model-a"), Some("high"));
         assert_eq!(r["params"]["sandboxPolicy"]["type"], "readOnly");
-        let w = turn_request("root", "t", "prompt", true);
+        assert_eq!(r["params"]["model"], "model-a");
+        assert_eq!(r["params"]["effort"], "high");
+        let w = turn_request("root", "t", "prompt", true, None, None);
         assert_eq!(w["params"]["sandboxPolicy"]["writableRoots"][0], "root");
         assert_eq!(w["params"]["sandboxPolicy"]["networkAccess"], false);
         assert_eq!(interrupt("t", "u")["params"]["turnId"], "u");
+        assert_eq!(thread_read("t")["params"]["threadId"], "t");
     }
     #[test]
     fn native_approval_ids_stale_and_decline() {

@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 export type Entry = { name: string; path: string; directory: boolean };
+export type SearchHit = { path: string; line: number; preview: string };
 export type Provider = { id: string; installed: boolean; runnable: boolean };
 export type Approval = {
   token: string;
@@ -8,8 +9,22 @@ export type Approval = {
   details: string;
   allow: boolean;
 };
-export type SessionInfo = { id: string; title: string; created: number };
-export type Model = { id: string; name: string; default: boolean };
+export type SessionStatus = "in_progress" | "waiting_user" | "completed";
+export type SessionInfo = {
+  id: string;
+  title: string;
+  created: number;
+  project: string;
+  status: SessionStatus;
+  archived: boolean;
+};
+export type ProjectInfo = { id: string; name: string };
+export type Model = {
+  id: string;
+  name: string;
+  default: boolean;
+  efforts: string[];
+};
 export type Message = {
   kind: "user" | "message" | "status" | "error";
   text: string;
@@ -94,6 +109,7 @@ const seed: Record<string, string> = {
     '{\n  "name": "mate-sample",\n  "version": "0.1.0",\n  "type": "module"\n}\n',
 };
 let fixture = { ...seed };
+let fixtureDirs = new Set<string>();
 const assertPath = (p: string) => {
   if (!validatePath(p)) throw Error("Invalid or protected path");
 };
@@ -110,6 +126,11 @@ const listFixture = (relative: string) => {
         directory: rest.length > 0,
       });
   }
+  for (const path of fixtureDirs) {
+    if (!path.startsWith(prefix)) continue;
+    const name = path.slice(prefix.length).split("/")[0];
+    if (name) names.set(name, { name, path: prefix + name, directory: true });
+  }
   return [...names.values()].sort(
     (a, b) =>
       Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name),
@@ -119,11 +140,29 @@ export const api = {
   open: async () =>
     native
       ? invoke<{ name: string } | null>("open_workspace")
-      : ((fixture = { ...seed }), { name: "mate-sample" }),
+      : ((fixture = { ...seed }),
+        (fixtureDirs = new Set()),
+        { name: "mate-sample" }),
   list: async (relative: string) =>
     native
       ? invoke<Entry[]>("list_files", { relative })
       : listFixture(relative),
+  search: async (query: string): Promise<SearchHit[]> => {
+    if (!query.trim() || query.length > 128)
+      throw Error("Enter a search term up to 128 bytes");
+    if (native) return invoke<SearchHit[]>("search_files", { query });
+    return Object.entries(fixture)
+      .flatMap(([path, content]) =>
+        content
+          .split("\n")
+          .flatMap((preview, index) =>
+            preview.toLowerCase().includes(query.toLowerCase())
+              ? [{ path, line: index + 1, preview: preview.slice(0, 180) }]
+              : [],
+          ),
+      )
+      .slice(0, 100);
+  },
   read: async (relative: string) =>
     native
       ? invoke<string>("read_file", { relative })
@@ -134,9 +173,75 @@ export const api = {
     if (native) return invoke<void>("create_file", { relative });
     if (relative in fixture) throw Error("File already exists");
     const parent = relative.split("/").slice(0, -1).join("/");
-    if (parent && !Object.keys(fixture).some((p) => p.startsWith(parent + "/")))
+    if (
+      parent &&
+      !fixtureDirs.has(parent) &&
+      !Object.keys(fixture).some((p) => p.startsWith(parent + "/"))
+    )
       throw Error("Parent folder does not exist");
     fixture[relative] = "";
+  },
+  createDirectory: async (relative: string) => {
+    assertPath(relative);
+    if (native) return invoke<void>("create_directory", { relative });
+    if (
+      fixtureDirs.has(relative) ||
+      relative in fixture ||
+      listFixture(relative).length
+    )
+      throw Error("Destination exists");
+    const parent = relative.split("/").slice(0, -1).join("/");
+    if (
+      parent &&
+      !fixtureDirs.has(parent) &&
+      !Object.keys(fixture).some((p) => p.startsWith(parent + "/"))
+    )
+      throw Error("Parent folder does not exist");
+    fixtureDirs.add(relative);
+  },
+  removeDirectory: async (relative: string) => {
+    assertPath(relative);
+    if (native) return invoke<void>("remove_directory", { relative });
+    if (!fixtureDirs.has(relative) || listFixture(relative).length)
+      throw Error("Folder is not empty");
+    fixtureDirs.delete(relative);
+  },
+  move: async (from: string, to: string) => {
+    assertPath(from);
+    assertPath(to);
+    if (native) return invoke<void>("move_entry", { from, to });
+    if (
+      from === to ||
+      to.startsWith(from + "/") ||
+      to in fixture ||
+      fixtureDirs.has(to) ||
+      listFixture(to).length
+    )
+      throw Error("Invalid destination");
+    const parent = to.split("/").slice(0, -1).join("/");
+    if (
+      parent &&
+      !fixtureDirs.has(parent) &&
+      !Object.keys(fixture).some((p) => p.startsWith(parent + "/"))
+    )
+      throw Error("Parent folder does not exist");
+    if (from in fixture) {
+      fixture[to] = fixture[from];
+      delete fixture[from];
+    } else if (fixtureDirs.has(from) || listFixture(from).length) {
+      for (const path of Object.keys(fixture))
+        if (path.startsWith(from + "/")) {
+          fixture[to + path.slice(from.length)] = fixture[path];
+          delete fixture[path];
+        }
+      fixtureDirs = new Set(
+        [...fixtureDirs].map((p) =>
+          p === from || p.startsWith(from + "/")
+            ? to + p.slice(from.length)
+            : p,
+        ),
+      );
+    } else throw Error("Source not found");
   },
   save: async (relative: string, original: string, content: string) => {
     assertPath(relative);
@@ -160,12 +265,32 @@ export const api = {
           { id: "claude", installed: false, runnable: false },
         ],
   sessions: async () => (native ? invoke<SessionInfo[]>("list_sessions") : []),
+  projects: async () =>
+    native ? invoke<ProjectInfo[]>("list_recent_projects") : [],
+  openProject: async (id: string) =>
+    native
+      ? invoke<{ name: string }>("open_recent_project", { id })
+      : Promise.reject(Error("Native desktop required")),
+  history: async (id: string): Promise<Message[]> =>
+    native ? invoke<Message[]>("read_session_history", { id }) : [],
+  openSession: async (id: string) =>
+    native
+      ? invoke<{ name: string }>("open_saved_session", { id })
+      : Promise.reject(Error("Native desktop required")),
+  updateSession: async (
+    id: string,
+    changes: { title?: string; status?: SessionStatus; archived?: boolean },
+  ) =>
+    native
+      ? invoke<SessionInfo>("update_session", { id, ...changes })
+      : Promise.reject(Error("Native desktop required")),
   models: async () => (native ? invoke<Model[]>("discover_models") : []),
   start: async (
     prompt: string,
     runId: string,
     sessionId: string | null,
     model: string | null,
+    effort: string | null,
     writable: boolean,
   ) => {
     if (!native) throw Error("Agent requires desktop and official Codex login");
@@ -174,6 +299,7 @@ export const api = {
       runId,
       sessionId,
       model,
+      effort,
       writable,
     });
   },

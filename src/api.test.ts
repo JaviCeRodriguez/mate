@@ -35,6 +35,16 @@ describe("fixture lifecycle", () => {
       false,
     );
   });
+  it("creates folders and moves entries without replacing a destination", async () => {
+    await api.open();
+    await api.createDirectory("docs");
+    await api.move("src/index.ts", "docs/index.ts");
+    expect(await api.read("docs/index.ts")).toContain("greet");
+    await expect(api.move("docs/index.ts", "README.md")).rejects.toThrow();
+    await expect(api.removeDirectory("docs")).rejects.toThrow();
+    await api.move("docs/index.ts", "src/index.ts");
+    await api.removeDirectory("docs");
+  });
 });
 describe("streamed messages", () => {
   it("appends deltas and replaces full final message without duplication", () => {

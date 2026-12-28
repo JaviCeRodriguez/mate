@@ -65,6 +65,8 @@ import "./styles.css";
 import mateMark from "../design-system/mate.svg";
 import { normalizeTheme, useTheme } from "./theme";
 import { FilePreview } from "./file-preview";
+import { moveDestination } from "./explorer-actions";
+import { isBrowserShortcut } from "./browser-shortcuts";
 import {
   colorKeys,
   defaultPalette,
@@ -181,12 +183,32 @@ function App() {
   const [newPath, setNewPath] = useState("");
   const [newDirectoryMode, setNewDirectoryMode] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<Entry | null>(null);
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const draggingEntry = useRef<Entry | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    entry: Entry;
+    x: number;
+    y: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!contextMenu) return;
+    contextMenuRef.current?.querySelector("button")?.focus();
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setContextMenu(null);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [contextMenu]);
   const [moveMode, setMoveMode] = useState(false);
   const [movePath, setMovePath] = useState("");
   const [searchMode, setSearchMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [deleteMode, setDeleteMode] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Entry | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState<
@@ -769,51 +791,69 @@ function App() {
       catchError(e);
     }
   };
-  const moveSelected = async () => {
-    if (!selectedEntry) return;
+  const moveEntry = async (entry: Entry, destination: string) => {
     try {
-      if (!validatePath(movePath) || movePath === selectedEntry.path)
+      if (!validatePath(destination) || destination === entry.path)
         throw Error("Choose a new valid path");
       if (
         buffers.some(
           (b) =>
-            (b.path === selectedEntry.path ||
-              b.path.startsWith(selectedEntry.path + "/")) &&
+            (b.path === entry.path || b.path.startsWith(entry.path + "/")) &&
             b.text !== b.original,
         )
       )
         throw Error("Save or close unsaved files before moving");
-      await api.move(selectedEntry.path, movePath);
+      await api.move(entry.path, destination);
       const relocate = (path: string) =>
-        path === selectedEntry.path || path.startsWith(selectedEntry.path + "/")
-          ? movePath + path.slice(selectedEntry.path.length)
+        path === entry.path || path.startsWith(entry.path + "/")
+          ? destination + path.slice(entry.path.length)
           : path;
       setBuffers((all) => all.map((b) => ({ ...b, path: relocate(b.path) })));
       setActivePath((p) => (p ? relocate(p) : null));
+      setPreviewPath((p) => (p ? relocate(p) : null));
       setExpanded(new Set());
       setNodes({});
       await refresh();
       setSelectedEntry(null);
       setMoveMode(false);
-      status("Moved to " + movePath);
+      setRenamingPath(null);
+      status("Moved to " + destination);
     } catch (e) {
       catchError(e);
     }
   };
-  const removeSelectedDirectory = async () => {
+  const moveSelected = async () => {
+    if (selectedEntry) await moveEntry(selectedEntry, movePath);
+  };
+  const beginRename = (entry: Entry) => {
+    setContextMenu(null);
+    setSelectedEntry(entry);
+    setRenameValue(entry.name);
+    setRenamingPath(entry.path);
+  };
+  const finishRename = async (entry: Entry) => {
+    const name = renameValue.trim();
     if (
-      !selectedEntry?.directory ||
-      !confirm(`Remove empty folder ${selectedEntry.path}?`)
-    )
+      !name ||
+      name.includes("/") ||
+      name.includes("\\") ||
+      name === "." ||
+      name === ".."
+    ) {
+      status("Use a valid file or folder name", true);
       return;
-    try {
-      await api.removeDirectory(selectedEntry.path);
-      await refresh(selectedEntry.path.split("/").slice(0, -1).join("/"));
-      setSelectedEntry(null);
-      status("Empty folder removed");
-    } catch (e) {
-      catchError(e);
     }
+    const parent = entry.path.split("/").slice(0, -1).join("/");
+    const destination = parent ? `${parent}/${name}` : name;
+    if (destination === entry.path) return setRenamingPath(null);
+    await moveEntry(entry, destination);
+  };
+  const beginDelete = (entry: Entry) => {
+    setContextMenu(null);
+    setSelectedEntry(entry);
+    setDeleteTarget(entry);
+    setDeleteConfirm("");
+    setDeleteMode(true);
   };
   const searchFiles = async () => {
     try {
@@ -823,10 +863,11 @@ function App() {
     }
   };
   const deleteFile = async () => {
-    if (!buffer) return;
+    if (!deleteTarget) return;
     try {
-      const path = buffer.path;
-      await api.delete(path, deleteConfirm);
+      const path = deleteTarget.path;
+      if (deleteTarget.directory) await api.removeDirectory(path);
+      else await api.delete(path, deleteConfirm);
       await refresh(path.split("/").slice(0, -1).join("/"));
       setBuffers((all) => all.filter((b) => b.path !== path));
       setActivePath((active) =>
@@ -835,8 +876,10 @@ function App() {
           : active,
       );
       setDeleteMode(false);
+      setDeleteTarget(null);
+      setSelectedEntry(null);
       setDeleteConfirm("");
-      status("File deleted");
+      status(deleteTarget.directory ? "Empty folder removed" : "File deleted");
     } catch (e) {
       catchError(e);
     }
@@ -889,39 +932,100 @@ function App() {
   function tree(relative: string, depth = 0): React.ReactNode {
     return (nodes[relative] ?? []).map((e) => (
       <React.Fragment key={e.path}>
-        <button
-          className={
-            "tree-row " +
-            (selectedEntry?.path === e.path || buffer?.path === e.path
-              ? "selected"
-              : "")
-          }
-          style={{ paddingLeft: 12 + depth * 15 }}
-          onClick={() => {
-            setSelectedEntry(e);
-            e.directory ? void toggleFolder(e.path) : void openFile(e.path);
-          }}
-          aria-expanded={e.directory ? expanded.has(e.path) : undefined}
-          title={e.path}
-        >
-          {e.directory ? (
-            expanded.has(e.path) ? (
-              <ChevronDown size={12} />
+        {renamingPath === e.path ? (
+          <input
+            className="tree-rename"
+            style={{ marginLeft: 12 + depth * 15 }}
+            aria-label={`Rename ${e.path}`}
+            autoFocus
+            value={renameValue}
+            onChange={(event) => setRenameValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void finishRename(e);
+              if (event.key === "Escape") setRenamingPath(null);
+            }}
+            onBlur={() => setRenamingPath(null)}
+          />
+        ) : (
+          <button
+            className={
+              "tree-row " +
+              (dropTarget === e.path ? "drop-target " : "") +
+              (selectedEntry?.path === e.path || buffer?.path === e.path
+                ? "selected"
+                : "")
+            }
+            style={{ paddingLeft: 12 + depth * 15 }}
+            draggable
+            onDragStart={(event) => {
+              draggingEntry.current = e;
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("application/x-mate-entry", e.path);
+            }}
+            onDragEnd={() => {
+              draggingEntry.current = null;
+              setDropTarget(null);
+            }}
+            onDragOver={(event) => {
+              if (
+                e.directory &&
+                draggingEntry.current &&
+                moveDestination(draggingEntry.current, e)
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = "move";
+                setDropTarget(e.path);
+              }
+            }}
+            onDragLeave={() => {
+              if (dropTarget === e.path) setDropTarget(null);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              const source = draggingEntry.current;
+              const destination = source && moveDestination(source, e);
+              draggingEntry.current = null;
+              setDropTarget(null);
+              if (source && destination) void moveEntry(source, destination);
+            }}
+            onClick={() => {
+              setSelectedEntry(e);
+              e.directory ? void toggleFolder(e.path) : void openFile(e.path);
+            }}
+            onDoubleClick={() => beginRename(e)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setSelectedEntry(e);
+              setContextMenu({
+                entry: e,
+                x: Math.min(event.clientX, innerWidth - 180),
+                y: Math.min(event.clientY, innerHeight - 240),
+              });
+            }}
+            aria-expanded={e.directory ? expanded.has(e.path) : undefined}
+            title={e.path}
+          >
+            {e.directory ? (
+              expanded.has(e.path) ? (
+                <ChevronDown size={12} />
+              ) : (
+                <ChevronRight size={12} />
+              )
             ) : (
-              <ChevronRight size={12} />
-            )
-          ) : (
-            <span className="tree-spacer" />
-          )}
-          {e.directory ? (
-            <Folder size={15} className="folder-icon" />
-          ) : e.name.endsWith(".md") ? (
-            <FileText size={15} />
-          ) : (
-            <FileCode2 size={15} className="code-icon" />
-          )}
-          <span>{e.name}</span>
-        </button>
+              <span className="tree-spacer" />
+            )}
+            {e.directory ? (
+              <Folder size={15} className="folder-icon" />
+            ) : e.name.endsWith(".md") ? (
+              <FileText size={15} />
+            ) : (
+              <FileCode2 size={15} className="code-icon" />
+            )}
+            <span>{e.name}</span>
+          </button>
+        )}
         {e.directory && expanded.has(e.path) && tree(e.path, depth + 1)}
       </React.Fragment>
     ));
@@ -1078,14 +1182,14 @@ function App() {
     <div className="app">
       <header className="title-bar">
         <div className="brand">
-          <img className="logo" src={mateMark} alt="" />
+          <img className="logo" src={mateMark} alt="" draggable={false} />
           <div className="brand-copy">
             <b>
               mate<span className="brand-dot">.</span>
             </b>
             <small>Made in Argentina 🧉</small>
           </div>
-          <span className="badge">0.2.0-alpha.1</span>
+          <span className="badge">0.2.0-alpha.2</span>
         </div>
         <div className="top-location">
           <FolderOpen size={15} />
@@ -1844,79 +1948,85 @@ function App() {
             }
           >
             <div className="pane-top editor-top">
-              <div>
-                <h2>Workspace</h2>
-                <small>Manual editor</small>
-              </div>
-              <div className="pane-controls">
-                <button
-                  className="icon-button"
-                  title="Search workspace"
-                  disabled={!workspace}
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSearchHits([]);
-                    setSearchMode(true);
-                  }}
-                >
-                  <Search size={15} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Move or rename selected"
-                  aria-label="Move or rename selected"
-                  disabled={!selectedEntry}
-                  onClick={() => {
-                    setMovePath(selectedEntry?.path ?? "");
-                    setMoveMode(true);
-                  }}
-                >
-                  Move
-                </button>
-                <button
-                  className="icon-button"
-                  title="Remove selected empty folder"
-                  disabled={!selectedEntry?.directory}
-                  onClick={removeSelectedDirectory}
-                >
-                  <Trash2 size={15} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Refresh files"
-                  disabled={!workspace}
-                  onClick={refreshAll}
-                >
-                  <RefreshCw size={15} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Create folder"
-                  disabled={!workspace}
-                  onClick={() => {
-                    setNewPath("");
-                    setNewDirectoryMode(true);
-                  }}
-                >
-                  <Folder size={16} />
-                  <Plus size={11} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Create file"
-                  disabled={!workspace}
-                  onClick={() => {
-                    setNewPath("");
-                    setCreateMode(true);
-                  }}
-                >
-                  <Plus size={19} />
-                </button>
-              </div>
+              <button
+                className="explorer-search"
+                title="Search workspace"
+                disabled={!workspace}
+                onClick={() => {
+                  setSearchQuery("");
+                  setSearchHits([]);
+                  setSearchMode(true);
+                }}
+              >
+                <Search size={15} /> Search workspace
+              </button>
+            </div>
+            <div className="explorer-actions" aria-label="Explorer actions">
+              <button
+                className="icon-button"
+                title="Delete selected"
+                disabled={!selectedEntry}
+                onClick={() => selectedEntry && beginDelete(selectedEntry)}
+              >
+                <Trash2 size={15} />
+              </button>
+              <button
+                className="icon-button"
+                title="Refresh files"
+                disabled={!workspace}
+                onClick={refreshAll}
+              >
+                <RefreshCw size={15} />
+              </button>
+              <button
+                className="icon-button"
+                title="Create folder"
+                disabled={!workspace}
+                onClick={() => {
+                  setNewPath("");
+                  setNewDirectoryMode(true);
+                }}
+              >
+                <Folder size={16} />
+                <Plus size={11} />
+              </button>
+              <button
+                className="icon-button"
+                title="Create file"
+                disabled={!workspace}
+                onClick={() => {
+                  setNewPath("");
+                  setCreateMode(true);
+                }}
+              >
+                <Plus size={19} />
+              </button>
             </div>
             <div className="editor-body">
               <div className="file-tree">
-                <div className="explorer-title">
+                <div
+                  className={
+                    "explorer-title " + (dropTarget === "" ? "drop-target" : "")
+                  }
+                  onDragOver={(event) => {
+                    if (
+                      draggingEntry.current &&
+                      moveDestination(draggingEntry.current, null)
+                    ) {
+                      event.preventDefault();
+                      setDropTarget("");
+                    }
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const source = draggingEntry.current;
+                    const destination = source && moveDestination(source, null);
+                    draggingEntry.current = null;
+                    setDropTarget(null);
+                    if (source && destination)
+                      void moveEntry(source, destination);
+                  }}
+                >
                   <ChevronDown size={14} />
                   <b>EXPLORER</b>
                   <span>{workspace || "No folder"}</span>
@@ -2041,8 +2151,12 @@ function App() {
                       title="Delete file"
                       disabled={!buffer}
                       onClick={() => {
-                        setDeleteConfirm("");
-                        setDeleteMode(true);
+                        if (buffer)
+                          beginDelete({
+                            path: buffer.path,
+                            name: buffer.path.split("/").at(-1)!,
+                            directory: false,
+                          });
                       }}
                     >
                       <Trash2 size={15} />
@@ -2118,6 +2232,83 @@ function App() {
         </span>
         <span>{buffer ? (dirty ? "Unsaved" : "Saved") : "UTF-8"}</span>
       </footer>
+      {contextMenu && (
+        <div
+          className="context-backdrop"
+          onPointerDown={() => setContextMenu(null)}
+        >
+          <div
+            className="explorer-context"
+            ref={contextMenuRef}
+            role="menu"
+            aria-label={`Actions for ${contextMenu.entry.path}`}
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <button
+              role="menuitem"
+              onClick={() => {
+                const entry = contextMenu.entry;
+                setContextMenu(null);
+                entry.directory
+                  ? void toggleFolder(entry.path)
+                  : void openFile(entry.path);
+              }}
+            >
+              {contextMenu.entry.directory ? "Expand or collapse" : "Open"}
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => beginRename(contextMenu.entry)}
+            >
+              Rename
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setSelectedEntry(contextMenu.entry);
+                setMovePath(contextMenu.entry.path);
+                setMoveMode(true);
+                setContextMenu(null);
+              }}
+            >
+              Move to…
+            </button>
+            {contextMenu.entry.directory && (
+              <>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setNewPath(contextMenu.entry.path + "/");
+                    setCreateMode(true);
+                    setContextMenu(null);
+                  }}
+                >
+                  New file here
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setNewPath(contextMenu.entry.path + "/");
+                    setNewDirectoryMode(true);
+                    setContextMenu(null);
+                  }}
+                >
+                  New folder here
+                </button>
+              </>
+            )}
+            <button
+              role="menuitem"
+              onClick={() => beginDelete(contextMenu.entry)}
+            >
+              {contextMenu.entry.directory
+                ? "Remove empty folder…"
+                : "Delete file…"}
+            </button>
+          </div>
+        </div>
+      )}
       {newProjectMode && (
         <Modal title="Create project" onClose={() => setNewProjectMode(false)}>
           <p>
@@ -2191,28 +2382,40 @@ function App() {
           </div>
         </Modal>
       )}
-      {deleteMode && buffer && (
-        <Modal title="Delete file?" onClose={() => setDeleteMode(false)}>
+      {deleteMode && deleteTarget && (
+        <Modal
+          title={
+            deleteTarget.directory ? "Remove empty folder?" : "Delete file?"
+          }
+          onClose={() => setDeleteMode(false)}
+        >
           <p>
-            This removes the file from disk permanently. Type{" "}
-            <b>{buffer.path.split("/").at(-1)}</b> to confirm.
+            {deleteTarget.directory
+              ? "Remove this empty folder?"
+              : "This removes the file from disk permanently. Type "}
+            {!deleteTarget.directory && <b>{deleteTarget.name}</b>}
+            {!deleteTarget.directory && " to confirm."}
           </p>
-          <input
-            autoFocus
-            aria-label="File name confirmation"
-            value={deleteConfirm}
-            onChange={(e) => setDeleteConfirm(e.target.value)}
-          />
+          {!deleteTarget.directory && (
+            <input
+              autoFocus
+              aria-label="File name confirmation"
+              value={deleteConfirm}
+              onChange={(e) => setDeleteConfirm(e.target.value)}
+            />
+          )}
           <div className="modal-actions">
             <button className="secondary" onClick={() => setDeleteMode(false)}>
               Cancel
             </button>
             <button
               className="delete-button"
-              disabled={deleteConfirm !== buffer.path.split("/").at(-1)}
+              disabled={
+                !deleteTarget.directory && deleteConfirm !== deleteTarget.name
+              }
               onClick={deleteFile}
             >
-              Delete file
+              {deleteTarget.directory ? "Remove empty folder" : "Delete file"}
             </button>
           </div>
         </Modal>
@@ -2711,6 +2914,19 @@ function Modal({
       </button>
     </dialog>
   );
+}
+if (native) {
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (isBrowserShortcut(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    true,
+  );
+  document.addEventListener("contextmenu", (event) => event.preventDefault());
 }
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -23,6 +23,18 @@ window.addEventListener("storage", (event) => {
   if (event.key === "mate-theme") applyTheme(event.newValue);
 });
 
+// A small pointer highlight keeps the real IDE screenshot as the hero.
+const studio = document.querySelector(".studio");
+if (studio && matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) {
+  studio.addEventListener("pointermove", (event) => {
+    const bounds = studio.getBoundingClientRect();
+    studio.style.setProperty("--studio-x", `${event.clientX - bounds.left}px`);
+    studio.style.setProperty("--studio-y", `${event.clientY - bounds.top}px`);
+    studio.classList.add("is-pointing");
+  });
+  studio.addEventListener("pointerleave", () => studio.classList.remove("is-pointing"));
+}
+
 // Motion is decorative; content stays visible with JavaScript disabled or reduced motion.
 if (
   !matchMedia("(prefers-reduced-motion: reduce)").matches &&

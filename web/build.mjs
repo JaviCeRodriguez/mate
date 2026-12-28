@@ -221,7 +221,7 @@ function render({ title, description, path, main, current }) {
     '"><meta property="og:url" content="' +
     escape(absolute(path)) +
     '"><meta property="og:image" content="' +
-    escape(absolute("mate-workspace.png")) +
+    escape(absolute("mate-workspace-light.png")) +
     '"><meta property="og:image:alt" content="Mate browser fixture: workspace explorer, coding agent panel and manual code editor."><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="' +
     url("tokens.css") + '"><link rel="stylesheet" href="' + url("styles.css") +
     '"></head><body>' +
@@ -274,10 +274,10 @@ function home() {
     button(repo, "View on GitHub", "secondary") +
     '</div></div><div class="hero-side"><div class="status"><i class="dot"></i> Open-source development alpha &middot; ' +
     escape(appVersion.replace("-alpha", " alpha")) +
-    '</div><p>Tauri + Rust core, native WebView, React and CodeMirror. Built to stay lean. No Mate-hosted backend.</p><div class="command"><span>$</span> npm run tauri dev</div></div></div><div class="studio"><div class="studio-bar"><span><i class="dot"></i><strong>Mate workspace</strong></span><span class="sample-label">Browser fixture · public preview</span></div><img class="hero-fixture-dark" src="' + url("mate-workspace.png") + '" alt="Mate browser fixture in dark theme showing workspace and code editor" width="1440" height="900" decoding="async"><img class="hero-fixture-light" src="' +
+    '</div><p>Tauri + Rust core, native WebView, React and CodeMirror. Built to stay lean. No Mate-hosted backend.</p><div class="command"><span>$</span> npm run tauri dev</div></div></div><div class="studio"><div class="studio-bar"><span><i class="dot"></i><strong>Mate workspace</strong></span><span class="sample-label">Browser fixture · public preview</span></div><img class="hero-fixture-dark" src="' + url("mate-workspace-dark.png") + '" alt="Mate browser fixture in dark theme showing workspace and code editor" width="1440" height="900" decoding="async"><img class="hero-fixture-light" src="' +
     url("mate-workspace-light.png") +
-    '" alt="Mate alpha browser fixture showing workspaces on the left, an agent session in the center, and file explorer plus TypeScript editor on the right." width="1440" height="900" fetchpriority="high" decoding="async"></div><div class="studio-caption"><span>Unreleased main-branch design, captured from the real browser fixture with sample files. Native Mate is required for filesystem and CLI access. The existing prerelease does not include this redesign.</span><span class="preview-links"><a href="' + url("mate-workspace-light.png") + '">Light preview</a><a href="' +
-    url("mate-workspace.png") +
+    '" alt="Mate alpha browser fixture showing sessions on the left, file tabs in the center, and Explorer on the right." width="1440" height="900" fetchpriority="high" decoding="async"></div><div class="studio-caption"><span>Current in-development Mate UI, captured from the browser fixture with sample files. Native Mate is required for filesystem and CLI access. The existing prerelease does not include this redesign.</span><span class="preview-links"><a href="' + url("mate-workspace-light.png") + '">Light preview</a><a href="' +
+    url("mate-workspace-dark.png") +
     '">Dark preview</a></span></div></section><div class="platform-strip"><strong>Desktop-first · cross-platform targets</strong><span class="platform ok">' +
     icon("check") +
     ' Windows native smoke</span><span class="platform">' +
@@ -779,8 +779,8 @@ await copyFile(join(repoDir, "design-system", "tokens.css"), join(out, "tokens.c
 await copyFile(join(repoDir, "design-system", "mate.svg"), join(out, "favicon.svg"));
 await copyFile(join(repoDir, "screenshots", "mate-workspace-light.png"), join(out, "mate-workspace-light.png"));
 await copyFile(
-  join(repoDir, "screenshots", "mate-workspace.png"),
-  join(out, "mate-workspace.png"),
+  join(repoDir, "screenshots", "mate-workspace-dark.png"),
+  join(out, "mate-workspace-dark.png"),
 );
 await output(
   "",

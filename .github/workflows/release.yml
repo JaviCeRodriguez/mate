@@ -33,6 +33,7 @@ jobs:
           test "$sha" = "$(git rev-parse HEAD)"
           version="${RELEASE_TAG#v}"
           node scripts/check-release-version.mjs "$version"
+          node scripts/test-release-assets.mjs
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
   package:
@@ -54,6 +55,10 @@ jobs:
             arch: x64
             target: x86_64-apple-darwin
             bundle: dmg
+          - os: ubuntu-22.04
+            arch: x64
+            target: x86_64-unknown-linux-gnu
+            bundle: deb,appimage
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ needs.validate.outputs.version }}
@@ -74,6 +79,12 @@ jobs:
           toolchain: stable
           components: rustfmt
           targets: ${{ matrix.target }}
+      - name: Linux packaging prerequisites
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 file
       - run: npm ci
       - run: npm run format:check
       - run: npm test
@@ -95,6 +106,10 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: bash scripts/verify-release-macos.sh
+      - name: Verify Linux packages
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/verify-release-linux.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: desktop-${{ matrix.os }}-${{ matrix.arch }}
@@ -126,8 +141,8 @@ jobs:
         run: |
           set -euo pipefail
           cd release-assets
-          assets=("Mate-${VERSION}-windows-x64-setup.exe" "Mate-${VERSION}-macos-arm64.dmg" "Mate-${VERSION}-macos-x64.dmg")
-          test "$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')" = 3
+          assets=("Mate-${VERSION}-windows-x64-setup.exe" "Mate-${VERSION}-macos-arm64.dmg" "Mate-${VERSION}-macos-x64.dmg" "Mate-${VERSION}-linux-x64.deb" "Mate-${VERSION}-linux-x64.AppImage")
+          test "$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')" = 5
           for f in "${assets[@]}"; do
             test -s "$f"
             file "$f"

@@ -8,7 +8,7 @@ An open-source Agent IDE for developing with coding agents, managing sessions an
 
 [Website](https://mate-ide.vercel.app/) · [Documentation](https://mate-ide.vercel.app/docs/) · [GitHub Pages mirror](https://javicerodriguez.github.io/mate/)
 
-![Mate UI preview using a sample workspace](screenshots/mate-workspace.png)
+![Mate UI preview using a sample workspace](screenshots/mate-workspace-light.png)
 
 The main branch shares the [Mate design system](design-system/README.md) between IDE and website, including original icon and local system/light/dark themes. The refreshed preview represents unreleased main-branch UI, not the already-tagged prerelease. [Mate's proactive bots plan](docs/PROACTIVE-BOTS-RESEARCH.md) describes possible future local routines and reviewable work; M4 is not implemented.
 

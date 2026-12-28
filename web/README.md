@@ -1,6 +1,6 @@
 # Mate landing and docs
 
-Dependency-free static website. The build imports the repository's public architecture, provider, performance, verification, roadmap and security documents directly, so the website reflects committed evidence. The screenshot is the checked-in browser fixture, not an authenticated provider turn.
+Dependency-free static website. The build imports the repository's public architecture, provider, performance, verification, roadmap and security documents directly, so the website reflects committed evidence. Light and dark screenshots come from the checked-in browser fixture, not an authenticated provider turn. The landing switches screenshots with its theme and gives the image a small pointer highlight on motion-capable devices.
 
 ```sh
 cd web

@@ -69,7 +69,7 @@ const home = await readFile(join(dist, "index.html"), "utf8");
 assert.ok(home.includes("Browser fixture"));
 assert.ok(home.includes("Future exploration"));
 assert.ok(home.includes("Open-source development alpha"));
-assert.ok((await stat(join(dist, "mate-workspace.png"))).size > 10000);
+assert.ok((await stat(join(dist, "mate-workspace-dark.png"))).size > 10000);
 assert.ok((await stat(join(dist, "mate-workspace-light.png"))).size > 10000);
 assert.match(home, /id="theme-choice"/);
 const tokens = await readFile(join(dist, "tokens.css"), "utf8");

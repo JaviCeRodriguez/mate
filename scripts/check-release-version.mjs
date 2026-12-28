@@ -11,5 +11,5 @@ assert.equal(lock.packages[""].version, v);
 assert.equal(json("src-tauri/tauri.conf.json").version, v);
 assert.equal(text("src-tauri/Cargo.toml").match(/^version = "([^"]+)"/m)?.[1], v);
 assert.equal(text("src-tauri/Cargo.lock").match(/name = "mate"\r?\nversion = "([^"]+)"/)?.[1], v);
-assert(text("src/main.tsx").includes("Mate " + v));
+assert(text("src/main.tsx").includes('<span className="badge">' + v + "</span>"));
 console.log("Synchronized prerelease version:", v);

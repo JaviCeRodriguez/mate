@@ -5,6 +5,8 @@ const expected = [
   "Mate-" + v + "-windows-x64-setup.exe",
   "Mate-" + v + "-macos-arm64.dmg",
   "Mate-" + v + "-macos-x64.dmg",
+  "Mate-" + v + "-linux-x64.deb",
+  "Mate-" + v + "-linux-x64.AppImage",
   "SHA256SUMS.txt",
 ].sort();
 const release = JSON.parse(readFileSync(record, "utf8"));
@@ -14,4 +16,4 @@ for (const a of release.assets) {
   assert.equal(a.size, statSync(a.name).size);
   assert(a.size > 0);
 }
-console.log("All four draft release assets match local sizes.");
+console.log("All six draft release assets match local sizes.");

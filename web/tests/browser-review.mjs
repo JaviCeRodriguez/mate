@@ -141,6 +141,8 @@ try {
       const fixture = page.locator(".hero-fixture-" + preference);
       await fixture.evaluate((el) => el.decode());
       assert.ok(await fixture.isVisible());
+      assert.ok((await fixture.getAttribute("src")).endsWith(`mate-workspace-${preference}.png`));
+      assert.equal(await page.locator(".hero-fixture-" + alternate).isVisible(), false);
       await page.screenshot({path:resolve(target,name+"-"+preference+"-landing.png"),fullPage:true,animations:"disabled"});
       await page.goto(new URL("docs/design-system/",origin).href);
       assert.equal(await page.locator("#theme-choice").inputValue(), preference);
@@ -156,6 +158,8 @@ try {
     reducedMotion: "no-preference",
   });
   await motion.goto(origin);
+  await motion.locator(".studio").hover();
+  assert.equal(await motion.locator(".studio").evaluate((el) => el.classList.contains("is-pointing")), true);
   assert.notEqual(
     await motion
       .locator(".studio")

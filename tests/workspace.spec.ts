@@ -59,7 +59,18 @@ test("desktop preview and agent safety", async ({ page }) => {
   await page.getByRole("button", { name: "src", exact: true }).click();
   await page.getByRole("button", { name: "index.ts", exact: true }).click();
   await expect(page.locator(".cm-content")).toContainText("greet");
-  await page.screenshot({ path: "screenshots/mate-workspace.png" });
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate(
+      (value) => localStorage.setItem("mate-theme", value),
+      theme,
+    );
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await page.getByRole("button", { name: "src", exact: true }).click();
+    await page.getByRole("button", { name: "index.ts", exact: true }).click();
+    await expect(page.locator(".cm-content")).toContainText("greet");
+    await page.screenshot({ path: `screenshots/mate-workspace-${theme}.png` });
+  }
 });
 test("tabs, folders, move and search in preview", async ({ page }) => {
   await page.goto("/");
@@ -77,7 +88,10 @@ test("tabs, folders, move and search in preview", async ({ page }) => {
     .getByRole("button", { name: "Create folder" })
     .click();
   await page.getByRole("button", { name: "README.md", exact: true }).click();
-  await page.getByRole("button", { name: "Move or rename selected" }).click();
+  await page
+    .getByRole("button", { name: "README.md", exact: true })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to…" }).click();
   await page.getByRole("textbox", { name: "New path" }).fill("docs/guide.md");
   await page
     .getByRole("dialog")
@@ -92,6 +106,41 @@ test("tabs, folders, move and search in preview", async ({ page }) => {
   await expect(
     page.getByRole("listitem").filter({ hasText: /docs\/guide.md/ }),
   ).toBeVisible();
+});
+test("explorer renames inline, moves by drag, and keeps chrome unselectable", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const searchRow = (await page.locator(".editor-top").boundingBox())!;
+  const actionRow = (await page.locator(".explorer-actions").boundingBox())!;
+  expect(searchRow.y + searchRow.height).toBeLessThanOrEqual(actionRow.y + 1);
+  await page.getByRole("button", { name: "Create folder" }).click();
+  await page.getByRole("textbox", { name: "Folder path" }).fill("docs");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create folder" })
+    .click();
+  await page.getByRole("button", { name: "README.md", exact: true }).dblclick();
+  await page
+    .getByRole("textbox", { name: "Rename README.md" })
+    .fill("guide.md");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "guide.md", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "guide.md", exact: true })
+    .dragTo(page.getByRole("button", { name: "docs", exact: true }));
+  await page.getByRole("button", { name: "docs", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "guide.md", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page
+      .locator(".brand")
+      .evaluate((node) => getComputedStyle(node).userSelect),
+  ).toBe("none");
+  expect(await page.locator(".cm-content").count()).toBeGreaterThan(0);
 });
 test("session composer grows and panels resize", async ({ page }) => {
   await page.goto("/");

@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-24.04]
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -59,9 +59,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Linux prerequisites
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 file
       - run: npm ci
       - run: npm run format:check
+      - run: node scripts/test-release-assets.mjs
       - run: npm test
       - run: npm run build
       - name: Install Chromium for UI smoke test
@@ -72,4 +73,12 @@ jobs:
         run: npm run test:e2e
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: npm run tauri build -- --no-bundle
+      - name: Build native app without bundle
+        if: runner.os != 'Linux'
+        run: npm run tauri build -- --no-bundle
+      - name: Build and verify Linux packages
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          npm run tauri build -- --target x86_64-unknown-linux-gnu --bundles deb,appimage
+          VERSION=$(node -p "require('./package.json').version") NATIVE_TARGET=x86_64-unknown-linux-gnu bash scripts/verify-release-linux.sh

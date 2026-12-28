@@ -1358,6 +1358,20 @@ summary:focus-visible {
 .studio { margin-top: 40px; box-shadow: var(--mate-shadow); border: 0; border-radius: var(--mate-radius-lg); }
 .studio-bar { background: var(--surface); }
 .studio:before { display: none; }
+.studio:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(340px circle at var(--studio-x, 50%) var(--studio-y, 50%), color-mix(in srgb, var(--mate-accent) 14%, transparent), transparent 72%);
+  transition: opacity .25s ease;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .studio { transition: transform .3s var(--mate-ease), box-shadow .3s var(--mate-ease); }
+  .studio:hover { transform: translateY(-5px); box-shadow: 0 25px 60px #0003; }
+  .studio.is-pointing:after { opacity: 1; }
+}
 .hero-fixture-light { display: block; }
 .hero-fixture-dark { display: none !important; }
 :root[data-theme="dark"] .hero-fixture-light { display: none; }

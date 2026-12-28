@@ -13,7 +13,9 @@ Install and sign into the [official Codex CLI](https://developers.openai.com/cod
 
 ## Manual maintainer procedure
 
-Packaging is a distinct, demand-only GitHub Actions workflow, never triggered by commits, pull requests or tags. Ordinary CI continues on pushes. A maintainer explicitly requesting a new package should:
+Packaging is a distinct, demand-only GitHub Actions workflow, never triggered by commits, pull requests or tags. Desktop CI is also manual, so source pushes do not consume native runner minutes. A maintainer explicitly requesting a new package should:
+
+Before committing or pushing, run `npm run preflight:local` on the development machine. It checks the version, release asset gate, frontend and Rust tests, browser UI, website, production dependency audit and the native package for that machine's OS. The command stops at the first failure. Linux packages can also be checked in a local Linux environment; macOS DMGs still require a Mac. GitHub desktop CI runs only on manual dispatch, and the manual release workflow remains the final native matrix and publication gate. A Windows-only machine cannot guarantee a macOS package before that native run.
 
 1. Verify HEAD and clean tree, set a new unique semantic alpha version in package.json, package-lock.json, Cargo.toml, Cargo.lock, tauri.conf.json, rendered status and release notes. macOS CFBundleVersion is a separate numeric build identifier. Run the version consistency script.
 2. Review source, dependencies, CI, signing limitations, packaging and release notes; merge to main. Create and push an immutable v-prefixed tag pointing at that exact main commit. Do not retag a published or attempted release; new source means a new version.

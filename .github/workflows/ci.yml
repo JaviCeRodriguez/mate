@@ -1,50 +1,10 @@
 name: CI
 on:
-  push:
-    branches: ['**']
-    paths:
-      - 'src/**'
-      - 'design-system/**'
-      - 'src-tauri/**'
-      - 'tests/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'index.html'
-      - 'vite.config.*'
-      - 'tsconfig*.json'
-      - 'playwright.config.*'
-      - '.prettier*'
-      - 'scripts/check-release-*'
-      - 'scripts/verify-release-*'
-      - 'scripts/benchmark-*'
-      - '.gitattributes'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/release.yml'
-  pull_request:
-    paths:
-      - 'src/**'
-      - 'design-system/**'
-      - 'src-tauri/**'
-      - 'tests/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'index.html'
-      - 'vite.config.*'
-      - 'tsconfig*.json'
-      - 'playwright.config.*'
-      - '.prettier*'
-      - 'scripts/check-release-*'
-      - 'scripts/verify-release-*'
-      - 'scripts/benchmark-*'
-      - '.gitattributes'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/release.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   desktop:
-    if: github.event_name == 'workflow_dispatch' || vars.MATE_DESKTOP_CI_AUTORUN != 'false'
     strategy:
       fail-fast: false
       matrix:

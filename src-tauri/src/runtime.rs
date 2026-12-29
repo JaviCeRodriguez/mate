@@ -1,6 +1,5 @@
-//! Terminal runtime boundary. This module deliberately does not start `hc` yet.
-//! Protocol validation is isolated from the existing native PTY and Codex app-server.
-#![allow(dead_code)] // Contract primitives are wired to the runtime adapter in R1.
+//! Terminal protocol boundary shared by the opt-in herdr-core adapter.
+//! Codex app-server remains a separate structured conversation path.
 
 use serde::Deserialize;
 
@@ -62,6 +61,48 @@ pub fn parse_frame(frame: &[u8]) -> Result<(u32, u8, &[u8]), RuntimeError> {
     Ok((channel, kind, &frame[9..]))
 }
 
+/// Stream decoder. Check the advertised size as soon as the nine-byte header
+/// is available, before collecting the payload from an untrusted peer.
+#[derive(Default)]
+pub struct FrameBuffer {
+    pending: Vec<u8>,
+}
+
+impl FrameBuffer {
+    pub fn push(&mut self, chunk: &[u8]) -> Result<(), RuntimeError> {
+        if self.pending.len().saturating_add(chunk.len()) > MAX_FRAME_PAYLOAD + 9 + 8192 {
+            return Err(RuntimeError::Oversized);
+        }
+        self.pending.extend_from_slice(chunk);
+        self.check_header()
+    }
+
+    fn check_header(&self) -> Result<(), RuntimeError> {
+        if self.pending.len() >= 9 {
+            let length = u32::from_le_bytes(self.pending[5..9].try_into().unwrap()) as usize;
+            if length > MAX_FRAME_PAYLOAD || self.pending[4] > 7 {
+                return Err(RuntimeError::InvalidFrame);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn next(&mut self) -> Result<Option<(u32, u8, Vec<u8>)>, RuntimeError> {
+        self.check_header()?;
+        if self.pending.len() < 9 {
+            return Ok(None);
+        }
+        let length = u32::from_le_bytes(self.pending[5..9].try_into().unwrap()) as usize;
+        let end = 9 + length;
+        if self.pending.len() < end {
+            return Ok(None);
+        }
+        let frame = self.pending.drain(..end).collect::<Vec<_>>();
+        let (channel, kind, payload) = parse_frame(&frame)?;
+        Ok(Some((channel, kind, payload.to_vec())))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,5 +156,19 @@ mod tests {
         let mut oversized = raw;
         oversized[5..9].copy_from_slice(&((MAX_FRAME_PAYLOAD + 1) as u32).to_le_bytes());
         assert_eq!(parse_frame(&oversized), Err(RuntimeError::InvalidFrame));
+    }
+
+    #[test]
+    fn fragmented_frames_reject_large_header_early() {
+        let raw = [3, 0, 0, 0, 0, 2, 0, 0, 0, b'o', b'k'];
+        let mut stream = FrameBuffer::default();
+        stream.push(&raw[..5]).unwrap();
+        assert_eq!(stream.next(), Ok(None));
+        stream.push(&raw[5..9]).unwrap();
+        assert_eq!(stream.next(), Ok(None));
+        stream.push(&raw[9..]).unwrap();
+        assert_eq!(stream.next(), Ok(Some((3, 0, b"ok".to_vec()))));
+        let huge = [0, 0, 0, 0, 0, 1, 0, 0, 1];
+        assert_eq!(stream.push(&huge), Err(RuntimeError::InvalidFrame));
     }
 }

@@ -1,3 +1,4 @@
+mod herdr;
 mod palette_io;
 mod projects;
 mod protocol;
@@ -366,6 +367,7 @@ async fn read_session_history(
     result?
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri's typed command mirrors the existing IPC contract.
 fn start_agent(
     app: AppHandle,
     state: State<MateState>,
@@ -507,6 +509,21 @@ fn terminal_input(state: State<MateState>, run_id: String, data: String) -> Resu
         })
         .map_err(|_| "Terminal queue full or closed".into())
 }
+
+#[tauri::command]
+fn terminal_credit(state: State<MateState>, run_id: String, bytes: u32) -> Result<(), String> {
+    if bytes == 0 || bytes > 512 * 1024 {
+        return Err("Invalid terminal credit".into());
+    }
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    let run = active
+        .as_ref()
+        .filter(|r| r.id == run_id && r.terminal)
+        .ok_or("Terminal no longer active")?;
+    run.sender
+        .try_send(provider::Control::TerminalCredit { bytes })
+        .map_err(|_| "Terminal queue full or closed".into())
+}
 #[tauri::command]
 fn terminal_resize(
     state: State<MateState>,
@@ -529,6 +546,17 @@ fn terminal_stop(state: State<MateState>, run_id: String) -> Result<(), String> 
     let active = state.run.lock().map_err(|e| e.to_string())?;
     if let Some(run) = active.as_ref().filter(|r| r.id == run_id && r.terminal) {
         run.cancel.store(true, Ordering::Release);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn terminal_detach(state: State<MateState>, run_id: String) -> Result<(), String> {
+    let active = state.run.lock().map_err(|e| e.to_string())?;
+    if let Some(run) = active.as_ref().filter(|r| r.id == run_id && r.terminal) {
+        run.sender
+            .try_send(provider::Control::TerminalDetach)
+            .map_err(|_| "Terminal control queue unavailable")?;
     }
     Ok(())
 }
@@ -564,8 +592,10 @@ pub fn run() {
             approve_agent,
             start_terminal,
             terminal_input,
+            terminal_credit,
             terminal_resize,
             terminal_stop,
+            terminal_detach,
             cancel_agent
         ])
         .on_window_event(|window, event| {
@@ -575,7 +605,21 @@ pub fn run() {
                 let is_active = stored.lock().map(|r| r.is_some()).unwrap_or(false);
                 if is_active {
                     api.prevent_close();
-                    let _ = cancel_agent(state);
+                    if let Ok(active) = stored.lock() {
+                        if let Some(run) = active.as_ref() {
+                            if run.terminal {
+                                if run
+                                    .sender
+                                    .try_send(provider::Control::TerminalDetach)
+                                    .is_err()
+                                {
+                                    run.cancel.store(true, Ordering::Release);
+                                }
+                            } else {
+                                run.cancel.store(true, Ordering::Release);
+                            }
+                        }
+                    }
                     let window = window.clone();
                     std::thread::spawn(move || {
                         for _ in 0..80 {

@@ -106,6 +106,13 @@ const sections = [
     source: "docs/VERIFICATION.md",
   },
   {
+    slug: "modules",
+    title: "Workspace modules",
+    group: "Project",
+    desc: "Current Mate views and gated future capabilities.",
+    source: "docs/MODULES.md",
+  },
+  {
     slug: "roadmap",
     title: "Roadmap",
     group: "Project",
@@ -269,7 +276,7 @@ function home() {
     ],
   ];
   return (
-    '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><img class="hero-mark" src="' + url("favicon.svg") + '" width="82" height="82" alt=""><h1>Good code.<br>Better <span>company.</span></h1><p>A local-first Agent IDE, made in Argentina. Develop with your coding agents, manage sessions and edit files manually. Your machine, your subscription, your call.</p><div class="actions">' +
+    '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><img class="hero-mark" src="' + url("favicon.svg") + '" width="82" height="82" alt=""><h1>Good code.<br>Better <span>company.</span></h1><p>A local-first Agent IDE, made in Argentina. Develop with your coding agents, manage sessions and edit files manually. Mate owns its interface and is migrating terminal execution to herdr-core under verification gates.</p><div class="actions">' +
     button(url("docs/getting-started/"), "Build from source") +
     button(repo, "View on GitHub", "secondary") +
     '</div></div><div class="hero-side"><div class="status"><i class="dot"></i> Open-source development alpha &middot; ' +
@@ -303,6 +310,10 @@ function home() {
     '<div><h3>Performance, with evidence</h3><p>Native WebView and a small frontend shell. Performance goals are tracked separately from provider inference. See the published measurement methodology and recorded evidence.</p></div></article></div></div><a class="inline-link" href="' +
     url("docs/architecture/") +
     '">Explore the architecture ' +
+    icon("arrow") +
+    '</a><a class="inline-link" href="' +
+    url("docs/modules/") +
+    '">Browse module status ' +
     icon("arrow") +
     '</a></section><section class="section reveal"><h2>Build in the open.</h2><p class="lead">Milestones are acceptance gates, not promises or launch dates. Every new capability should be reviewable, testable and explicit about what it can do.</p><div class="roadmap-grid"><ol class="roadmap-steps">' +
     steps
@@ -576,7 +587,7 @@ Mate's file editor and provider sessions are separate capabilities. The permissi
 
 ## Coming later
 
-Git diffs, worktrees, rename/move, editor tabs, file watching, search and language-server support are part of the Full IDE milestone, not current feature claims.
+Git DAG/diffs and worktrees, file watching, conflict resolution and language-server support remain future work. Rename/move, multiple file tabs and bounded search are in the alpha, with native cross-platform QA still pending.
 `;
 const spanish = `# Inicio rápido
 

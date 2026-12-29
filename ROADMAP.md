@@ -11,16 +11,18 @@ Milestones are dependency gates, not dates. Reviewed 2026-12-29. `[x]` means imp
 
 ## R0 — Runtime inventory and contract (in progress)
 
-- [x] Preserve native PTY and Codex app-server while documenting runtime ownership and `hc` preview protocol. Add bounded JSON-RPC envelope and generation tests without starting a daemon.
+- [x] Preserve native PTY and Codex app-server while documenting runtime ownership and `hc` preview protocol. Add bounded JSON-RPC and framed transport tests; live no-agent Windows smoke is recorded separately.
 - [ ] Capture current clean startup, private bytes and aggregate RSS, CPU and input p95 for one/several native terminals, without authenticated agents. Record machine and versions; existing Windows working-set measurements are not equivalent.
-- [ ] Define Rust runtime interface and TS status contract with explicit native/hc availability and fallback reason; persist terminal mapping outside UI.
+- [x] Add a Rust opt-in `hc` terminal boundary and TS backend/status event, with a visible prelaunch fallback to native PTY. One live terminal per canonical workspace can be found by core label and reattached after window close; general session persistence remains open.
 
 ## R1 — `hc` integration and default migration, gated
 
 - [x] Record official `hc` 0.1.23 manifest and target hashes in [spike record](docs/HERDR-SPIKE.md), without executing the installer.
-- [ ] Independently verify downloaded archive hashes and Apache-2.0/third-party NOTICE and supply chain before bundling. No install script execution or automatic updates.
-- [ ] Use local JSON-RPC 2.0 (`hc connect` for isolated tests), negotiate generation/features, framed attach, subscriptions and gap recovery. Contract fixtures plus mock cancellation, resize, detach, reconnect and process cleanup.
-- [ ] Feature-flag a disposable terminal on Windows x64, macOS arm64/x86_64 and Linux; native PTY fallback only before launch. Verify window close, process crash, app restart and OS restart behavior. Provider resume must be explicit; no silent turn replay.
+- [x] Verify the Windows x64 archive hash and pin its executable digest; inspect included LICENSE/NOTICE files without bundling. Formal redistribution and other-platform review remain open. No install script execution or automatic updates.
+- [x] Negotiate pinned local `hc connect` generation/version/methods/framed mode. Isolated Windows no-agent tests passed attach, input, resize, detach, reattach and kill.
+- [ ] Add event subscriptions and missed snapshot recovery; mock failures and cancellation before/after terminal creation; review credit and observer semantics against pinned schema.
+- [x] Feature-flag a Windows x64 terminal by explicit path and SHA-256; prelaunch failure falls back to native PTY. Window close detaches and explicit Stop kills; `keep:false` prevents automatic resume instructions.
+- [ ] Verify native GUI, process crash, app/OS restart and multiple terminals/sessions; test macOS arm64/x86_64 and Linux. Provider resume must be explicit; no silent turn replay.
 - [ ] Compare private memory and aggregate RSS, startup, CPU and input latency for one/several terminals against R0. Confirm local IPC permissions, stored output and telemetry opt-in-only policy. Record any blocking regression with a reproducible test.
 - [ ] Make verified `hc` the default terminal/execution/coordination runtime, migrate Claude and general terminal sessions, then remove equivalent duplicate native lifetime code. Keep Codex app-server as a complementary structured conversation/approval adapter. If `hc` fails a critical gate, retain the affected path and document why.
 

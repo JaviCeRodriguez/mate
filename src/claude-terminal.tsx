@@ -52,8 +52,9 @@ export function ClaudeTerminal({
   onActiveRef.current = onActive;
   const [ready, setReady] = useState(false),
     [active, setActive] = useState(false),
+    [backend, setBackend] = useState("Native PTY"),
     [notice, setNotice] = useState(
-      "Ready to launch the installed official CLI",
+      "Ready to launch or reattach the installed official CLI",
     );
   useEffect(() => {
     if (!host.current) return;
@@ -108,6 +109,7 @@ export function ClaudeTerminal({
           queued.current += ev.data.length;
           t.write(new Uint8Array(ev.data), () => {
             queued.current = Math.max(0, queued.current - ev.data.length);
+            void api.terminalCredit(ev.run_id, ev.data.length).catch(() => {});
           });
           return;
         }
@@ -118,6 +120,7 @@ export function ClaudeTerminal({
           t.focus();
           return;
         }
+        if (ev.kind === "backend") setBackend(ev.text);
         if (ev.kind === "error" || ev.kind === "status") setNotice(ev.text);
         if (ev.kind === "end") {
           run.current = "";
@@ -137,7 +140,7 @@ export function ClaudeTerminal({
     return () => {
       unmounted = true;
       dispose?.();
-      if (run.current) void api.terminalStop(run.current).catch(() => {});
+      if (run.current) void api.terminalDetach(run.current).catch(() => {});
       run.current = "";
       onActiveRef.current(false);
       observer.disconnect();
@@ -155,7 +158,7 @@ export function ClaudeTerminal({
     if (!ready || active) return;
     if (
       !confirm(
-        "Launch the unmodified local Claude Code CLI in this workspace? Its own authentication, permissions, usage and billing apply, and prompts/context may leave your computer. Mate does not store terminal data or sign-in credentials. Verify provider terms and do not paste secrets.",
+        "Open or launch the unmodified local Claude Code CLI in this workspace? Its own authentication, permissions, usage and billing apply, and prompts/context may leave your computer. Mate does not store sign-in credentials. If herdr-core is enabled, it retains terminal state locally. Verify provider terms and do not paste secrets.",
       )
     )
       return;
@@ -189,7 +192,7 @@ export function ClaudeTerminal({
     <div className="claude-terminal">
       <div className="terminal-toolbar">
         <div>
-          <b>Claude Code · Native terminal</b>
+          <b>Claude Code · {backend}</b>
           <small>{notice}</small>
         </div>
         {active ? (
@@ -198,13 +201,16 @@ export function ClaudeTerminal({
           </button>
         ) : (
           <button className="primary" disabled={!ready} onClick={start}>
-            Launch CLI
+            Launch or reattach CLI
           </button>
         )}
       </div>
       <p className="terminal-note">
         Official CLI controls approval and sign-in. Use the provider’s native
-        authentication route. Output is ephemeral and not saved by Mate.
+        authentication route.{" "}
+        {backend === "herdr-core"
+          ? "herdr-core keeps local terminal state."
+          : "Native terminal output is ephemeral."}
       </p>
       <div className="terminal-host" ref={host} />
     </div>

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node web/build.mjs",
-    "test": "node web/verify.mjs"
+    "test": "node web/verify.mjs && node scripts/verify-layout.mjs"
   },
   "engines": {
     "node": ">=22"

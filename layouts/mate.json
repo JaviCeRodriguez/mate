@@ -23,17 +23,43 @@
       "children": [
         { "id": "tabs", "type": "block", "size": { "px": 32 }, "content": { "mod": "tabs" } },
         {
-          "id": "main",
-          "type": "block",
-          "content": {
-            "tab": "active",
-            "pane": {
-              "gap": 6,
-              "radius": 6,
-              "border": { "width": 1, "color": "border" },
-              "focus": { "width": 1, "color": "accent" }
+          "id": "work-body",
+          "type": "row",
+          "divider": { "width": 1, "color": "border" },
+          "children": [
+            {
+              "id": "main",
+              "type": "block",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 6,
+                  "radius": 6,
+                  "border": { "width": 1, "color": "border" },
+                  "focus": { "width": 1, "color": "accent" }
+                }
+              }
+            },
+            {
+              "id": "panel",
+              "type": "column",
+              "hidden": true,
+              "size": { "px": 360 },
+              "min": 280,
+              "max": 800,
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "active": "files",
+                  "children": [
+                    { "id": "files", "type": "block", "content": { "mod": "files" } },
+                    { "id": "changes", "type": "block", "content": { "mod": "changes" } }
+                  ]
+                }
+              ]
             }
-          }
+          ]
         }
       ]
     }

@@ -20,6 +20,10 @@ Con Herdr cerrado o abierto, copiá `layouts/mate.json` de este repo a `~/.confi
 
 Elegí el layout original de Herdr en Settings → Look o con Ctrl+Shift+L. Si decidís retirar Mate, borrá únicamente `~/.config/herdr-app/layouts/mate.json` después de comprobar que es tu copia instalada. Herdr conserva sus propios layouts, espacios y terminales.
 
+## Si ya habías instalado Mate
+
+El instalador no reemplaza `mate.json`. Conservá una copia del archivo instalado, comparalo con el nuevo `layouts/mate.json` y reemplazalo manualmente solo si querés adoptar los cambios. Esta versión incorpora los nodos que permiten abrir Files y Changes desde la barra de pestañas. Si habías personalizado el layout, integrá esos nodos en tu copia antes de actualizar.
+
 ## Qué hay hoy
 
 Mate presenta espacios y agentes en la barra lateral y pestañas con terminales en el centro usando los componentes de Herdr. Files y Changes son controles de Herdr. El [M1](../ROADMAP.md) registra lo que falta probar y desarrollar: vista por estados, terminal contextual, edición de archivos y grafo Git.

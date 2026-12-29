@@ -16,3 +16,11 @@ La terminal abierta en la prueba queda a disposición del usuario en Herdr. Cerr
 ## Primer inventario M1
 
 `herdr-app do pane.split:right` abrió una segunda terminal `t2`. `hc ls --json` mostró `t1` y `t2` vivos en `D:\proyectos\mate`. La configuración instalada vincula `Ctrl+Shift+O` a `pane.split:right`; el atajo no se accionó manualmente. [Inventario y huecos](M1-BASELINE.md).
+
+## Proyecto Tierra–Luna
+
+El proyecto [Tierra–Luna](../examples/tierra-luna/README.md) se creó como fixture local sin dependencias ni red. `node --check examples/tierra-luna/app.js` y `node examples/tierra-luna/test.mjs` pasaron; la prueba cubre pausa inicial por movimiento reducido, reanudación y cambio de velocidad.
+
+La primera prueba en la UI descubrió un fallo de Mate: el botón Files usaba `panel` y `panel-body`, ausentes del layout inicial. Se añadieron esos nodos según la estructura de la app Herdr 0.1.21 y una comprobación estructural en `scripts/verify-layout.mjs`. Con la copia local actualizada, Files listó los cinco archivos y abrió `app.js` en vista previa. `herdr-app status` no reportó errores. Tras cerrar la ventana, `hc ls --json` mantuvo `t3` vivo en `D:\proyectos\mate\examples\tierra-luna`; al reabrir Herdr volvieron el espacio, la terminal y Files. [Captura revisada](../screenshots/mate-tierra-luna-windows.png).
+
+La escena HTML no se pudo inspeccionar en el navegador automatizado: su política bloqueó abrir `file://` y prohibió rutas indirectas para lograr la misma vista. El proyecto queda listo para que una persona abra `index.html` en su navegador y confirme el aspecto visual. La prueba de Mate y la prueba lógica de los controles sí están completas.

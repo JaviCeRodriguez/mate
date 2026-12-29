@@ -49,6 +49,43 @@ pub struct Config {
     pub session: String,
 }
 
+#[cfg(unix)]
+fn isolated_runtime_dir(config: &Config) -> Result<PathBuf, String> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+    let mut hash = Sha256::new();
+    hash.update(config.state_home.to_string_lossy().as_bytes());
+    hash.update(config.session.as_bytes());
+    let suffix = hash.finalize()[..12]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let dir = PathBuf::from("/tmp").join(format!("mate-hc-{suffix}"));
+    match fs::DirBuilder::new().mode(0o700).create(&dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(_) => return Err("Could not create hc runtime directory".into()),
+    }
+    let metadata = fs::symlink_metadata(&dir).map_err(|_| "hc runtime directory unavailable")?;
+    if !metadata.file_type().is_dir() || metadata.permissions().mode() & 0o777 != 0o700 {
+        return Err("hc runtime directory is not private".into());
+    }
+    Ok(dir)
+}
+
+fn core_command(config: &Config) -> Result<Command, String> {
+    let mut command = Command::new(&config.binary);
+    command
+        .env("HC_SESSION", &config.session)
+        .env("XDG_STATE_HOME", &config.state_home)
+        .env("XDG_CONFIG_HOME", &config.config_home)
+        .env("HERDR_TELEMETRY", "0")
+        .env("DO_NOT_TRACK", "1");
+    #[cfg(unix)]
+    command.env("XDG_RUNTIME_DIR", isolated_runtime_dir(config)?);
+    Ok(command)
+}
+
 /// The preview is enabled only by an explicit path and expected executable
 /// digest, checked against the pinned digest for each supported target.
 pub fn selected_binary() -> Result<Option<PathBuf>, String> {
@@ -164,16 +201,15 @@ impl Wire {
     fn connect(config: &Config) -> Result<Self, String> {
         fs::create_dir_all(&config.state_home).map_err(|_| "Could not create hc state")?;
         fs::create_dir_all(&config.config_home).map_err(|_| "Could not create hc config")?;
-        let mut child = Command::new(&config.binary)
+        let mut child = core_command(config)?
             .arg("connect")
-            .env("HC_SESSION", &config.session)
-            .env("XDG_STATE_HOME", &config.state_home)
-            .env("XDG_CONFIG_HOME", &config.config_home)
-            .env("HERDR_TELEMETRY", "0")
-            .env("DO_NOT_TRACK", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(if cfg!(test) {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
             .spawn()
             .map_err(|_| "Could not start hc connect")?;
         let input = child.stdin.take().ok_or("hc stdin unavailable")?;
@@ -483,13 +519,8 @@ fn matching_live_terminal<'a>(
 }
 
 fn kill_terminal(config: &Config, address: &str) -> Result<(), String> {
-    let mut child = Command::new(&config.binary)
+    let mut child = core_command(config)?
         .args(["kill", "--json", address])
-        .env("HC_SESSION", &config.session)
-        .env("XDG_STATE_HOME", &config.state_home)
-        .env("XDG_CONFIG_HOME", &config.config_home)
-        .env("HERDR_TELEMETRY", "0")
-        .env("DO_NOT_TRACK", "1")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -695,8 +726,114 @@ fn preserve_terminal_after_transport_error(outcome: &Result<(), String>, cancell
 }
 
 #[cfg(test)]
+fn stop_test_core(config: &Config) {
+    if let Ok(mut command) = core_command(config) {
+        let _ = command.args(["server", "stop"]).output();
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn isolated_runtime_socket_is_short_and_private() {
+        use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
+        let scratch = tempfile::tempdir().unwrap();
+        let config = Config {
+            binary: PathBuf::from("/bin/false"),
+            state_home: scratch.path().join("state"),
+            config_home: scratch.path().join("config"),
+            session: "mate-test-socket".into(),
+        };
+        let runtime = isolated_runtime_dir(&config).unwrap();
+        let socket = runtime
+            .join("herdr-core")
+            .join(format!("{}.sock", config.session));
+        assert!(socket.as_os_str().as_bytes().len() < 100);
+        assert_eq!(
+            fs::metadata(&runtime).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        fs::remove_dir(runtime).unwrap();
+    }
+
+    #[test]
+    #[ignore = "Requires pinned hc binary; tests abrupt client loss with a disposable shell"]
+    fn isolated_abrupt_client_loss_allows_explicit_reattach() {
+        let binary = selected_binary().unwrap().expect("MATE_HC_BINARY required");
+        let scratch = tempfile::tempdir().unwrap();
+        let config = Config {
+            binary,
+            state_home: scratch.path().join("state"),
+            config_home: scratch.path().join("config"),
+            session: format!("mate-crash-{}", std::process::id()),
+        };
+        let cancel = AtomicBool::new(false);
+        let result = (|| -> Result<(), String> {
+            let mut first = Wire::connect(&config)?;
+            let hello =
+                first.plain_call(1, "hello", json!({"generation":1,"framed":true}), &cancel)?;
+            check_hello(&hello)?;
+            #[cfg(windows)]
+            let argv = json!(["C:\\Windows\\System32\\cmd.exe", "/D", "/Q", "/K"]);
+            #[cfg(not(windows))]
+            let argv = json!(["/bin/sh", "-c", "sleep 30"]);
+            let run = first.framed_call(
+                2,
+                "terminal.run",
+                json!({"argv":argv,"cwd":scratch.path(),"name":"mate-crash-test","keep":false,"wait":false,"no_parent":true,"no_notify":true,"labels":{"mate_crash":"yes"}}),
+                &cancel,
+            )?;
+            let address = run["address"]
+                .as_str()
+                .ok_or("hc omitted terminal address")?;
+            let attached = first.framed_call(
+                3,
+                "terminal.attach",
+                json!({"terminal":address,"rows":25,"cols":100,"history":0,"observe":false}),
+                &cancel,
+            )?;
+            if attached["channel"].as_u64().unwrap_or(0) == 0 {
+                return Err("hc attach channel unavailable".into());
+            }
+            drop(first); // Simulate a client process loss: no CLOSE/detach request.
+            let mut second = Wire::connect(&config)?;
+            let hello =
+                second.plain_call(1, "hello", json!({"generation":1,"framed":true}), &cancel)?;
+            check_hello(&hello)?;
+            let list = second.framed_call(
+                2,
+                "terminal.list",
+                json!({"labels":{"mate_crash":"yes"}}),
+                &cancel,
+            )?;
+            if list["terminals"]
+                .as_array()
+                .and_then(|t| t.first())
+                .and_then(|t| t["address"].as_str())
+                != Some(address)
+            {
+                return Err("Terminal disappeared after client disconnect".into());
+            }
+            let attached = second.framed_call(
+                3,
+                "terminal.attach",
+                json!({"terminal":address,"rows":25,"cols":100,"history":0,"observe":false}),
+                &cancel,
+            )?;
+            let channel = attached["channel"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or("reattach channel unavailable")?;
+            second.frame(channel, 2, &[])?;
+            Ok(())
+        })();
+        let _ = kill_terminal(&config, "mate-crash-test");
+        stop_test_core(&config);
+        assert!(result.is_ok(), "{result:?}");
+    }
 
     #[test]
     #[ignore = "Requires pinned hc binary; launches two isolated disposable shells"]
@@ -798,12 +935,7 @@ mod tests {
             .into_iter()
             .map(|handle| handle.join())
             .collect::<Vec<_>>();
-        let _ = Command::new(&config.binary)
-            .args(["server", "stop"])
-            .env("HC_SESSION", &config.session)
-            .env("XDG_STATE_HOME", &config.state_home)
-            .env("XDG_CONFIG_HOME", &config.config_home)
-            .output();
+        stop_test_core(&config);
         assert!(result.is_ok(), "{result:?}");
         for run in joined {
             let run = run.expect("terminal worker panicked");
@@ -879,12 +1011,7 @@ mod tests {
             Err("finished event missing".into())
         })();
         let _ = kill_terminal(&config, "mate-event-probe");
-        let _ = Command::new(&config.binary)
-            .args(["server", "stop"])
-            .env("HC_SESSION", &config.session)
-            .env("XDG_STATE_HOME", &config.state_home)
-            .env("XDG_CONFIG_HOME", &config.config_home)
-            .output();
+        stop_test_core(&config);
         assert!(result.is_ok(), "{result:?}");
     }
 
@@ -959,12 +1086,7 @@ mod tests {
                 }
             },
         );
-        let _ = Command::new(&config.binary)
-            .args(["server", "stop"])
-            .env("HC_SESSION", &config.session)
-            .env("XDG_STATE_HOME", &config.state_home)
-            .env("XDG_CONFIG_HOME", &config.config_home)
-            .output();
+        stop_test_core(&config);
         assert!(result.is_ok(), "{result:?}");
         assert!(output.contains("MATE_HC_SMOKE"));
     }
@@ -1031,12 +1153,7 @@ mod tests {
             }
             Ok(())
         })();
-        let _ = Command::new(&config.binary)
-            .args(["server", "stop"])
-            .env("HC_SESSION", &config.session)
-            .env("XDG_STATE_HOME", &config.state_home)
-            .env("XDG_CONFIG_HOME", &config.config_home)
-            .output();
+        stop_test_core(&config);
         assert!(result.is_ok(), "{result:?}");
     }
 
@@ -1096,12 +1213,7 @@ mod tests {
                 }
             },
         );
-        let _ = Command::new(&config.binary)
-            .args(["server", "stop"])
-            .env("HC_SESSION", &config.session)
-            .env("XDG_STATE_HOME", &config.state_home)
-            .env("XDG_CONFIG_HOME", &config.config_home)
-            .output();
+        stop_test_core(&config);
         assert!(result.is_ok(), "{result:?}");
         assert!(output.contains("MATE_INPUT_SMOKE"));
     }

@@ -1,36 +1,32 @@
 # Roadmap
 
-Reinicio: 29 de diciembre de 2026. Avanzamos de una base mínima a funciones concretas, una por vez. Las casillas registran evidencia local, no promesas de paridad con Herdr ni fechas de entrega.
+Revisado el 29 de diciembre de 2026. Hacemos una capacidad por vez. `[x]` indica evidencia concreta en [verificación](docs/VERIFICATION.md); no implica paridad con Herdr ni pruebas en otros sistemas.
 
-## M0 — Base Herdr usable
+## M0 — Mate para probar sobre Herdr (Windows)
 
-- [x] Retirar el prototipo anterior de escritorio, sus pruebas, workflows y documentación específica.
-- [x] Conservar una landing sencilla y documentación de arranque.
-- [x] Registrar la decisión de usar la app y el core oficiales de Herdr en un ADR.
-- [x] Añadir una comprobación pasiva de los binarios, sin instalar, autenticar ni lanzar agentes.
-- [ ] Instalar Herdr por el canal oficial en una máquina de prueba y comprobar `herdr-app` y `hc`.
-- [ ] Validar manualmente: abrir un espacio y una terminal local, cerrar la ventana, volver a abrirla y recuperar la terminal.
-- [ ] Registrar versión, sistema operativo y resultado de esa prueba en `docs/VERIFICATION.md`.
+- [x] Retirar el prototipo anterior de escritorio y conservar la landing mínima.
+- [x] Definir Mate como un layout instalable sobre la app y el core oficiales de Herdr; registrar ADRs.
+- [x] Dar pasos explícitos de instalación y desinstalación, sin sobreescribir configuración del usuario.
+- [x] Probar el instalador en una carpeta aislada, incluido el rechazo de sobrescritura.
+- [x] Instalar Herdr App 0.1.21 y `hc` 0.1.23 por el canal oficial en Windows x64.
+- [x] Cargar Mate sin errores, abrir una terminal PowerShell en un proyecto, cerrar la ventana y recuperar la misma terminal al reabrirla.
+- [x] Guardar versiones, resultados y una captura local sin datos sensibles.
 
-M0 termina cuando esa prueba manual funciona. Hasta entonces, el repositorio está preparado para la base, pero no se declara una integración Mate validada.
+M0 está completo **para este flujo en Windows x64**. Otros sistemas y agentes autenticados no se probaron.
 
-## M1 — Primer aporte propio
+## M1 — Flujo de trabajo por proyectos
 
-- [ ] Elegir **una** necesidad real observada en el uso básico, junto con el usuario.
-- [ ] Implementarla como layout o mod personal de Herdr, según la [guía versionada de la app](https://herdr.dev/guide/).
-- [ ] Revisar sus límites de archivos y procesos. Si es un mod, pasar `herdr-app check` y probarlo en la ventana.
-- [ ] Documentar instalación, reversión, accesibilidad y comportamiento en un ADR nuevo.
+Primero verificar lo que ya trae Herdr 0.1.21 en el layout Mate, luego implementar solo los huecos comprobados. No copiar el layout de JinJieBeWater ni asumir que sus funciones son nuestras.
 
-## M2 — Experiencia Mate
+1. **Sesiones y atención.** Evaluar estados visibles de agentes (trabajando, necesita intervención, terminado), apertura de sesión con o sin carpeta y notificaciones al terminar. Herdr ya expone espacios, pestañas, estados y avisos; falta probar el recorrido con un agente o un simulador sin inferencia. Diseñar una vista propia tipo bandeja solo si la navegación predeterminada no alcanza.
+2. **Terminal contextual.** `pane.split:right` ya abrió una segunda terminal en la carpeta del proyecto y el atajo `Ctrl+Shift+O` está configurado para esa acción. Falta comprobar el atajo manualmente y decidir si conviene una forma propia de abrir/cerrar el panel.
+3. **Archivos.** Files trae exploración y vistas previas de solo lectura en esta versión. Probarlo en un proyecto descartable y construir la edición de texto con guardado, límite de tamaño y detección de cambios externos como una mejora propia.
+4. **Contribuciones Git.** Definir un primer visualizador de historia del repositorio abierto: DAG real de commits, ramas y merges, con navegación y diff de solo lectura. Verificar contra repositorios fixture; no inventar aristas ni empezar por operaciones de escritura. La referencia GitKraken describe la necesidad visual, no paridad inmediata.
 
-- [ ] Ajustar la landing para mostrar únicamente funciones verificadas de Mate.
-- [ ] Evaluar personalización visual después de que la primera función propia sea estable.
-- [ ] Incorporar mejoras pequeñas de navegación o presentación según tareas concretas del usuario.
+Cada capacidad necesita una prueba manual en Windows, límites de archivos/procesos revisados y un ADR si cambia la arquitectura. Los mods futuros se comprueban con `herdr-app check` y en la ventana.
 
-## Más adelante — Integraciones
+## Después de M1
 
-- [ ] Evaluar mods de la galería uno por uno antes de adoptarlos; leer sus archivos y permisos.
-- [ ] Considerar agentes, revisiones, worktrees o máquinas remotas solo con un caso de uso y límites explícitos.
-- [ ] Para cada proveedor nuevo: documentar autenticación y permisos oficiales, y probar cancelación con mocks antes de integrar.
-
-No hay trabajos automáticos, inferencia paga iniciada por Mate, extracción de tokens ni permisos persistentes aprobados por este plan.
+- Mejoras visuales de Mate, accesibilidad y compatibilidad macOS/Linux.
+- Evaluar mods y layouts de la galería uno por uno, leyendo archivos y permisos antes de instalarlos.
+- Para cada proveedor nuevo: documentar autenticación y permisos oficiales, y pasar pruebas de cancelación con mocks. Sin inferencia paga automática, extracción de tokens ni aprobaciones persistentes.

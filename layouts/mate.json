@@ -1,0 +1,41 @@
+{
+  "id": "root",
+  "title": "Mate",
+  "type": "row",
+  "colors": { "accent": "#287b5c" },
+  "divider": { "width": 1, "color": "border" },
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": { "px": 240 },
+      "min": 160,
+      "max": 480,
+      "divider": { "width": 1, "color": "border" },
+      "children": [
+        { "id": "spaces", "type": "block", "content": { "mod": "spaces" } },
+        { "id": "agents", "type": "block", "content": { "mod": "agents" } }
+      ]
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        { "id": "tabs", "type": "block", "size": { "px": 32 }, "content": { "mod": "tabs" } },
+        {
+          "id": "main",
+          "type": "block",
+          "content": {
+            "tab": "active",
+            "pane": {
+              "gap": 6,
+              "radius": 6,
+              "border": { "width": 1, "color": "border" },
+              "focus": { "width": 1, "color": "accent" }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+.hero { max-width: none; }
+.hero > p:not(.eyebrow), .hero h1 { max-width: 760px; }
+.preview { margin: 3rem 0 0; }
+.preview img { display: block; width: 100%; height: auto; border: 1px solid #c9d4c9; border-radius: .8rem; box-shadow: 0 20px 60px #1d302822; }
+.preview figcaption { color: #52675b; font-size: .9rem; margin-top: .7rem; }

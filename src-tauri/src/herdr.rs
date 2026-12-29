@@ -41,6 +41,7 @@ const PINNED_BINARY_SHA256: &str =
 const PINNED_BINARY_SHA256: &str =
     "0827660faee1324331b96013bdf6f9aed57b5e802fd9d344ab5933c9230c0f2a";
 
+#[derive(Clone)]
 pub struct Config {
     pub binary: PathBuf,
     pub state_home: PathBuf,
@@ -696,6 +697,119 @@ fn preserve_terminal_after_transport_error(outcome: &Result<(), String>, cancell
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "Requires pinned hc binary; launches two isolated disposable shells"]
+    fn isolated_two_workspaces_have_independent_lifetimes() {
+        let binary = selected_binary().unwrap().expect("MATE_HC_BINARY required");
+        let scratch = tempfile::tempdir().unwrap();
+        let config = Config {
+            binary,
+            state_home: scratch.path().join("state"),
+            config_home: scratch.path().join("config"),
+            session: format!("mate-two-{}", std::process::id()),
+        };
+        let roots = [scratch.path().join("one"), scratch.path().join("two")];
+        for root in &roots {
+            fs::create_dir_all(root).unwrap();
+        }
+        #[cfg(windows)]
+        let program = PathBuf::from("C:\\Windows\\System32\\cmd.exe");
+        #[cfg(windows)]
+        let args: Vec<&'static str> = vec!["/D", "/Q", "/K"];
+        #[cfg(not(windows))]
+        let program = PathBuf::from("/bin/sh");
+        #[cfg(not(windows))]
+        let args: Vec<&'static str> = vec!["-c", "sleep 30"];
+        let cancels = [
+            std::sync::Arc::new(AtomicBool::new(false)),
+            std::sync::Arc::new(AtomicBool::new(false)),
+        ];
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let mut handles = Vec::new();
+        for index in 0..2 {
+            let config = config.clone();
+            let root = roots[index].clone();
+            let program = program.clone();
+            let args = args.clone();
+            let cancel = cancels[index].clone();
+            let ready_tx = ready_tx.clone();
+            let (_sender, controls) = mpsc::sync_channel(2);
+            handles.push(thread::spawn(move || {
+                run_program(
+                    &config,
+                    &root,
+                    &program,
+                    &args,
+                    &cancel,
+                    controls,
+                    |kind, _, _| {
+                        if kind == "ready" {
+                            let _ = ready_tx.send(index);
+                        }
+                    },
+                )
+            }));
+        }
+        let result = (|| -> Result<(), String> {
+            let mut ready = Vec::new();
+            for _ in 0..2 {
+                ready.push(
+                    ready_rx
+                        .recv_timeout(Duration::from_secs(10))
+                        .map_err(|_| "Both terminals did not become ready")?,
+                );
+            }
+            if ready[0] == ready[1] {
+                return Err("Only one terminal became ready".into());
+            }
+            let cancel = AtomicBool::new(false);
+            let mut wire = Wire::connect(&config)?;
+            let hello =
+                wire.plain_call(1, "hello", json!({"generation":1,"framed":true}), &cancel)?;
+            check_hello(&hello)?;
+            let list = wire.framed_call(2, "terminal.list", json!({}), &cancel)?;
+            if list["terminals"].as_array().map(|t| t.len()) != Some(2) {
+                return Err("hc did not retain two terminals".into());
+            }
+            cancels[0].store(true, Ordering::Release);
+            for _ in 0..50 {
+                thread::sleep(Duration::from_millis(100));
+                let remaining = wire.framed_call(3, "terminal.list", json!({}), &cancel)?;
+                let terminals = remaining["terminals"]
+                    .as_array()
+                    .ok_or("hc list unavailable")?;
+                if terminals.is_empty() {
+                    return Err("Stopping one terminal stopped both".into());
+                }
+                if terminals.len() == 1 {
+                    if terminals[0]["cwd"].as_str() == Some(roots[1].to_string_lossy().as_ref()) {
+                        return Ok(());
+                    }
+                    return Err("Wrong terminal survived cancellation".into());
+                }
+            }
+            Err("First terminal did not stop within five seconds".into())
+        })();
+        for cancel in &cancels {
+            cancel.store(true, Ordering::Release);
+        }
+        let joined = handles
+            .into_iter()
+            .map(|handle| handle.join())
+            .collect::<Vec<_>>();
+        let _ = Command::new(&config.binary)
+            .args(["server", "stop"])
+            .env("HC_SESSION", &config.session)
+            .env("XDG_STATE_HOME", &config.state_home)
+            .env("XDG_CONFIG_HOME", &config.config_home)
+            .output();
+        assert!(result.is_ok(), "{result:?}");
+        for run in joined {
+            let run = run.expect("terminal worker panicked");
+            assert!(run.is_ok(), "{run:?}");
+        }
+    }
 
     #[test]
     #[ignore = "Requires pinned hc binary; tests isolated no-agent event order and reconnect"]

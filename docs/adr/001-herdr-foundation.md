@@ -2,6 +2,8 @@
 
 Estado: aceptado para el reinicio local, 29 de diciembre de 2026.
 
+Evolución: [ADR 002](002-mate-layout-package.md) agregó después un layout mínimo instalable y verificó M0 en Windows.
+
 ## Contexto
 
 El prototipo propio de Mate creció en editor, proveedores, sesiones y UI antes de validar un flujo mínimo. El usuario pidió descartar ese progreso y avanzar por funciones pequeñas. La [guía de Herdr](https://herdr.dev/guide/) describe una app personalizable sobre [`herdr-core`](https://herdr.dev/core/): espacios, pestañas, terminales persistentes, layouts y mods.

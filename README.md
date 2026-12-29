@@ -1,21 +1,22 @@
 # Mate 🧉
 
-Mate vuelve a empezar como una capa pequeña sobre [Herdr](https://herdr.dev/). Por ahora la base usable es la app oficial de Herdr y `herdr-core` (`hc`): espacios, pestañas y terminales persistentes. Este repositorio contiene el plan, una landing sencilla y una comprobación local de instalación. Todavía no hay mods, layouts propios ni integración de agentes desarrollada por Mate.
+Mate es, por ahora, un **layout liviano para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate aporta `layouts/mate.json` y una instalación que no pisa configuraciones existentes. Este es el primer paquete que otra persona puede probar.
 
-## Empezar en Windows
+## Probar Mate en Windows
 
-1. Instalá Herdr siguiendo la [descarga oficial](https://herdr.dev/download/) y comprobá que `herdr-app` y `hc` estén disponibles en la terminal. No ejecutes instaladores copiados de este repo.
-2. En PowerShell, desde este repo, ejecutá `./scripts/check-herdr.ps1`.
-3. Abrí `herdr-app`. Creá un espacio y una pestaña con un programa local, por ejemplo PowerShell. Cerrá y volvé a abrir la ventana para comprobar que la terminal sigue disponible. El comportamiento de persistencia es una capacidad de Herdr; Mate aún no lo validó en este equipo.
-4. Si querés iniciar Codex o Claude Code, instalalos y autenticalos con sus herramientas oficiales. Lanzarlos es una acción explícita tuya y puede consumir tu plan o generar cargos según el proveedor.
+1. Instalá la [app oficial de Herdr](https://herdr.dev/download/) (Windows x64). Su instalador también configura `herdr-core` si hace falta. Abrila una vez.
+2. Descargá este repositorio o clonalo con Git. Desde su carpeta, ejecutá en PowerShell `./scripts/check-herdr.ps1` y luego `./scripts/install-mate.ps1`.
+3. En Herdr, elegí **Mate** en Settings → Look, o recorré los layouts con Ctrl+Shift+L.
+4. Creá un espacio en una carpeta de prueba y abrí una terminal. Cerrá **la ventana** y volvé a abrir Herdr: la terminal debería seguir allí. Cerrar la pestaña o terminar el proceso es distinto.
 
-La guía oficial explica los [espacios, agentes, layouts y mods](https://herdr.dev/guide/). `hc` también puede usarse sin la ventana; su [documentación](https://herdr.dev/core/) muestra `hc run`, `hc ls` y `hc attach`. No hace falta tocar credenciales para usar la base.
+El recorrido completo, con alternativa manual y límites de la prueba, está en [Cómo probar Mate](docs/TRY_MATE.md). Para el flujo básico no necesitás Codex, Claude ni una cuenta de inferencia. Si querés ejecutar un agente, lo instalás y autenticás por su canal oficial.
 
-## Este repo
+## Estado
 
-- `ROADMAP.md`: pasos pequeños y criterios de aceptación.
-- `docs/adr/001-herdr-foundation.md`: decisión técnica del reinicio.
-- `docs/RESEARCH.md`: observaciones acotadas de la guía y galería de Herdr.
-- `web/`: landing estática. `npm run build` y `npm test` no requieren instalar dependencias.
+M0 se verificó localmente en Windows x64 con Herdr App 0.1.21 y `hc` 0.1.23: el layout cargó sin errores, abrió PowerShell en este proyecto y recuperó la terminal tras cerrar y reabrir la ventana. [Evidencia y límites](docs/VERIFICATION.md) · [Captura](screenshots/mate-m0-windows.png).
 
-La base local todavía no se probó con los binarios de Herdr porque no están disponibles en este equipo. No se instalaron binarios ni se ejecutó ningún agente.
+El [roadmap](ROADMAP.md) separa lo que Herdr ya ofrece de las mejoras propias que queremos construir en M1. El [ADR 001](docs/adr/001-herdr-foundation.md) registra el reinicio y el [ADR 002](docs/adr/002-mate-layout-package.md) el formato de este primer paquete. Mate es independiente de Herdr y no redistribuye sus binarios.
+
+## Desarrollo
+
+La landing estática usa Node.js 22+ sin dependencias: `npm run build` y `npm test`. En Windows, `./scripts/test-install-mate.ps1` prueba que la instalación copia el layout y no sobrescribe uno existente. Ninguna de estas pruebas inicia agentes ni inferencia.

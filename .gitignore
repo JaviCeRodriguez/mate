@@ -17,3 +17,4 @@ test-results/
 *.tsbuildinfo
 manual-test-project/
 manual-t3-projects/
+.tmp-herdr/

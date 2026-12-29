@@ -1,55 +1,55 @@
 # Roadmap
 
-Milestones are acceptance gates, not dates or claims of completeness. Reviewed 2026-12-28.
+Milestones are dependency gates, not dates. Reviewed 2026-12-29. `[x]` means implementation evidence exists; it does not imply all platforms or real provider flows have passed. The [prior detailed M0/M1/M2 checklist](docs/ROADMAP-BASELINE-2026-12-28.md) remains available as historical evidence; the [verification log](docs/VERIFICATION.md) records test limits. See [architecture](docs/ARCHITECTURE.md) and [ADR-012](docs/adr/012-replaceable-terminal-runtime.md).
 
-## M0 – Desktop foundation
-- [x] Original three-pane Mate shell and lazy CodeMirror editor.
-- [x] Native scoped workspace text CRUD and explicit deletion confirmation.
-- [x] MIT, threat model, contribution rules, technical ADRs, provider boundary.
-- [x] Windows native release compilation and process launch smoke; macOS ARM/Intel and Linux M0 CI passed (see verification). Windows M0 CI format failed on CRLF; fix included in M1, pending new matrix.
-- [x] Build output size evidence; repeatable synthetic performance benchmark.
-- [ ] Real startup-to-first-paint and end-to-end p95 input / IPC profiling; compare OS total RSS against targets; validate all native GUIs and package signed installers.
+## Existing foundation (M0/M1/M2, partial validation)
 
-## M1 – Agent session engine (0.2 alpha, in progress)
-- [x] Real official Codex app-server JSON-RPC stdio protocol: initialize, thread/start/resume, turn/start, turn/interrupt, deltas + completed items.
-- [x] Workspace-bound provider thread metadata on disk, restore recent history from official CLI on resume; no Mate prompt log.
-- [x] Native one-time command/file approvals with exact request ID, explicit approve once / decline / cancel, expiry, deny unsupported permission categories and incomplete details. Read-only default, optional explicit workspace-write. No bypass or persistent grant.
-- [x] CLI model/list on explicit demand; detection is passive; version/catalog are not subscription entitlement checks.
-- [x] Supervised process group, bounded JSON frames/output, graceful interrupt timeout, no silent retry. Synthetic full wire replay and isolated installed CLI handshake.
-- [x] Unmodified installed Claude Code interactive local PTY + lazy xterm panel; official login and native permissions preserved; no embedded OAuth/API inference.
-- [x] One authorized authenticated Codex read-only backend turn with the official CLI subscription login, synthetic workspace, streamed deltas and persistent session metadata (no separate API key).
-- [ ] Validate authenticated Claude flow on a consenting account (CLI absent on tested machine) and native Codex GUI turn, live approvals and authenticated resume.
-- [ ] Native app-server approvals across actual provider versions and full thread paging, read-only resume history hydration before turn, multiple concurrent workspace sessions, OS force-kill cleanup and process/version compatibility testing.
+- [x] Mate Tauri 2/Rust + React/TS shell, light/dark themes, resizable panels, session and file tabs, session-first project navigation and composer with provider/model/permission selection.
+- [x] Scoped workspace explorer: navigation/search, create/edit/save/delete, rename/move, compare-before-save conflict detection, bounded previews and Markdown/Mermaid chat rendering. Native behavior and stronger race-safe file handles need further QA.
+- [x] Official Codex app-server structured turns, streaming, local session metadata, recent provider history, explicit one-time approvals and cancellation; installed Claude CLI in native PTY. One authorized Codex read-only backend turn passed. Native GUI approvals/resume, Claude authenticated flow and multi-platform M1/M2 checks remain open.
+- [ ] Accessibility audit, complete keyboard navigation, conflict resolution, file watchers, full history paging and multiple simultaneous project sessions.
 
-- [x] First on-demand alpha GitHub prerelease: Windows x64 installer and separate macOS Apple Silicon / Intel DMGs with verified checksums. Signed/notarized production releases remain future work.
+## R0 — Runtime inventory and contract (in progress)
 
-## M2 – Full IDE
-- [x] Session-first landing and project picker, cross-project Codex sidebar with status/archive/search, user title edit, limited on-demand history read, catalog-based effort selection and resizable panels. Native GUI and provider-version checks still pending. See [ADR-006](docs/adr/006-session-first-navigation.md).
-- [x] Navigable Settings dialog with a persistent sidebar entry, local theme control, passive provider status and layout reset. Windows native Mate GUI inspected; other platforms and user testing pending. T3 Code component study and scope limits in [ADR-007](docs/adr/007-settings-surface.md).
-- [x] Task-first composer with searchable recent projects, native folder picker, provider/model/effort/permission menus, and local project registry with opaque IDs. Windows native GUI verified, including reopening a project with no session after a page reload; user and other-platform validation pending. See [ADR-008](docs/adr/008-composer-project-picker.md).
-- [x] Default sessions/content/explorer layout with movable and hideable side panels, shared session/file tabs, five-second editor autosave, isolated Markdown/HTML previews, palette JSON controls and native chosen-location project creation. Browser preview and core tests passed; native GUI flow on target OSes pending. See [ADR-009](docs/adr/009-tabbed-workspace-customization.md).
-- [x] Prompt-derived local titles for new Codex threads, fixed project after thread creation, rendered agent Markdown/GFM and isolated expandable Mermaid diagrams; inset archive-search focus and side-aware panel resizing. Core and browser preview tests passed; live provider and native GUI validation pending. See [ADR-010](docs/adr/010-thread-titles-and-agent-content.md).
-- [x] Explorer search and action rows, inline double-click rename, internal drag-to-folder move, contextual file actions, shell selection limits and native browser accelerator suppression. Core and browser preview tests passed; native OS shortcut and drag behavior pending. See [ADR-011](docs/adr/011-explorer-native-chrome.md).
-- [x] Matched light/dark IDE fixture captures on the landing, selected with the site theme, plus a reduced-motion-aware pointer highlight. Website build and desktop/mobile browser review passed.
-- [ ] Revisit an interactive in-page replica of the IDE once the desktop UI has settled; current landing uses actual screenshots.
-- [ ] Model-generated titles with explicit inference policy; reviewed Codex-to-Claude conversation handoff; structured Claude chat support; richer permission modes without bypassing approvals.
-- [x] Multiple open text tabs, single-directory create and empty-directory removal, file/folder move and rename, bounded text search, explicit external-change reload and temporary-file replacement save. Core tests and browser preview passed; native GUI validation pending. See [ADR-005](docs/adr/005-m2-workspace-editor.md).
-- [ ] Validate editor changes in native GUI and across target OSes; add real file watchers, conflict resolution, stronger race-safe filesystem handles and explorer truncation reporting.
-- [ ] Validate native palette dialogs, scratch sessions and panel layout on target OSes; design cleanup for unsent scratch roots, provider update controls and pull-request integration.
-- [ ] Git diffs/staging, isolated worktrees, selectable terminal, language servers.
-- [ ] Complete keyboard-only workflows and accessible explorer navigation, expansion limits/virtualized explorer, configurable locale and UI. Initial tab and search shortcuts are present.
-- [ ] Signed installers and safe update/undo workflows.
-- [ ] User-defined themes with constrained semantic token overrides and contrast validation, based on the [shared design system](design-system/README.md).
+- [x] Preserve native PTY and Codex app-server while documenting runtime ownership and `hc` preview protocol. Add bounded JSON-RPC envelope and generation tests without starting a daemon.
+- [ ] Capture current clean startup, private bytes and aggregate RSS, CPU and input p95 for one/several native terminals, without authenticated agents. Record machine and versions; existing Windows working-set measurements are not equivalent.
+- [ ] Define Rust runtime interface and TS status contract with explicit native/hc availability and fallback reason; persist terminal mapping outside UI.
 
-## M3 – Own models, CLI first
-- [ ] Internal provider interface and ACP; locally installed compatible agents and Ollama CLI; no mandatory REST inference or API keys.
-- [ ] Model capabilities, context selection, streamed events, explicit tool approval and safe cancellation. No hidden cloud fallback.
-- [ ] Native auth only; no third-party OAuth/credential intermediation.
+## R1 — `hc` integration and default migration, gated
 
-## M4 – Proactive local bots (future, not implemented)
-- [ ] Explore defined roles and voluntary local routines within the Agent IDE; keep each project's scope and provider visible before enablement.
-- [ ] Explicit opt-in per bot, user-defined schedule/event triggers, budgets and concurrency limits.
-- [ ] Default read-only suggestions, isolated Git worktree per worker, allowlisted projects/connectors; external content is untrusted input.
-- [ ] Human approval for side effects, transparent activity log with scope/results/errors, pause and kill switches; no unsolicited external action.
-- [ ] Local execution and official CLI or ACP adapters only; no shared remote credentials, direct inference API or implicit privilege escalation.
-- [ ] Validate the staged [Mate proactive bots plan](docs/PROACTIVE-BOTS-RESEARCH.md) (P0-P3) before implementation, including file/process boundaries, mock cancellation and scope enforcement. Focus and Orca are product inspirations, not Mate behavior or permission defaults.
+- [x] Record official `hc` 0.1.23 manifest and target hashes in [spike record](docs/HERDR-SPIKE.md), without executing the installer.
+- [ ] Independently verify downloaded archive hashes and Apache-2.0/third-party NOTICE and supply chain before bundling. No install script execution or automatic updates.
+- [ ] Use local JSON-RPC 2.0 (`hc connect` for isolated tests), negotiate generation/features, framed attach, subscriptions and gap recovery. Contract fixtures plus mock cancellation, resize, detach, reconnect and process cleanup.
+- [ ] Feature-flag a disposable terminal on Windows x64, macOS arm64/x86_64 and Linux; native PTY fallback only before launch. Verify window close, process crash, app restart and OS restart behavior. Provider resume must be explicit; no silent turn replay.
+- [ ] Compare private memory and aggregate RSS, startup, CPU and input latency for one/several terminals against R0. Confirm local IPC permissions, stored output and telemetry opt-in-only policy. Record any blocking regression with a reproducible test.
+- [ ] Make verified `hc` the default terminal/execution/coordination runtime, migrate Claude and general terminal sessions, then remove equivalent duplicate native lifetime code. Keep Codex app-server as a complementary structured conversation/approval adapter. If `hc` fails a critical gate, retain the affected path and document why.
+
+## R2 — Session and provider evolution
+
+- [ ] Maintain project sessions, visible lifecycle, structured Markdown/Mermaid, configurable panels and tabs while supporting multiple active sessions. Codex app-server remains the structured chat and approval source; `hc` carries terminal bytes only.
+- [ ] Provider-neutral local CLI/ACP adapter, Claude native integration and later own models through a local CLI such as Ollama. Each provider documents official authentication and permissions and passes mock cancellation tests. No default API keys, token extraction or paid inference.
+- [ ] Persist intent separately from process state. On restart reconcile runtime/provider state, offer reattach or explicit provider resume and display unknown results honestly.
+
+## W1 — Git workspace (after runtime/file boundaries)
+
+- [ ] Read-only, paginated real Git DAG with branches, merges, commits, tags, filters and diffs; verify against Git in mock repositories, never invent edges.
+- [ ] Then guarded staging and isolated worktrees with explicit confirmation, safe path checks and cancellation.
+
+## W2 — Diagrams (after scoped workspace save)
+
+- [ ] Lazy-load the official [Excalidraw React package](https://plus.excalidraw.com/docs/sdk/excalidraw/installation) in a tab. Self-host fonts/assets; edit `.excalidraw` JSON and workspace assets through typed, conflict-aware commands. Import/export PNG/SVG, Mermaid-to-scene conversion and round-trip tests.
+- [ ] Version a Mate diagram skill that turns wireframes and diagrams into reviewable requirements and edits scenes. Attach only explicit text/JSON context; diagrams are untrusted content and never authorize external instructions.
+
+## W3 — Usage and voluntary bots (after session identity and permissions)
+
+- [ ] Local usage dashboard by provider/agent/project/session, today/yesterday/7/30 days in the chosen timezone. Label official tokens, subscription limits, estimates and unavailable data separately. No invented subscription cost or credential inspection.
+- [ ] Opt-in bot roles and schedules/events with next run, history, budget, read-only default, minimum scopes, isolated worktree, audit log, pause/kill and human review before side effects. No unauthorized external actions or default telemetry.
+
+## W4 — Remote companion and visual workspaces (later)
+
+- [ ] Research direct SSH/VPN/Tailscale or authenticated encrypted channel, pairing/revocation and approvals. Begin Mate Android/iOS companion read-only; messages only after explicit consent. Never expose public local IPC. Test Herdr mobile only for compatible terminal streams, not Mate structured chat.
+- [ ] Discover visual work views inspired by Javier's workflow. “Inquway” reference is unconfirmed; do not import private code or employment data.
+
+## Release gates
+
+Keep desktop CI selective/manual and local checks. Do not publish installers or releases automatically. Every gate records tested OS, binary version, measurements, failures and fallback. A large runtime replacement is reviewed in PR and is not auto-merged.

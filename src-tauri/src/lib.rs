@@ -2,6 +2,7 @@ mod palette_io;
 mod projects;
 mod protocol;
 mod provider;
+mod runtime;
 mod sessions;
 mod terminal;
 mod workspace;

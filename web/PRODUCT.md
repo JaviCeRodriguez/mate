@@ -18,6 +18,8 @@ Developers evaluating a local-first open-source IDE, including Argentine and int
 
 Demonstrate the actual alpha workspace and explain how to install, contribute and follow the project's roadmap.
 
+Present Mate's independent session-first interface and the optional herdr-core terminal experiment accurately. Distinguish currently working desktop paths from future Git, diagram, usage, bot and mobile capabilities.
+
 ## Evidence on Hand
 
 Public MIT repository; screenshot of the browser fixture; Windows release build and smoke evidence recorded in docs/VERIFICATION.md. Other platforms, provider turns, and benchmarks remain unverified until recorded. Never create fictional metrics or mark a planned feature released.

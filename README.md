@@ -4,6 +4,8 @@
 
 An open-source Agent IDE for developing with coding agents, managing sessions and manually editing workspace files in one desktop window. Mate is not yet a full traditional IDE. Inspired by Orca and T3 Code, independently implemented and branded.
 
+Mate keeps its own Tauri/React interface and scoped editor. [herdr-core](https://herdr.dev/core/) is the planned primary terminal runtime after the [ADR-012 verification gates](docs/adr/012-replaceable-terminal-runtime.md). It is not enabled for sessions yet; the native PTY and structured Codex app-server remain the running paths during migration. The [dependency-gated roadmap](ROADMAP.md) covers Git history, local Excalidraw diagrams, usage, voluntary bots and a later secure mobile companion.
+
 > **0.2 alpha** – Windows release compilation verified. M1 authenticated read-only Codex backend smoke passed; full native GUI and Claude integration tests remain pending. macOS ARM/Intel and Linux passed M0 CI; new M1 CI must pass before cross-platform verification. See [roadmap](ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [verification](docs/VERIFICATION.md).
 
 [Website](https://mate-ide.vercel.app/) · [Documentation](https://mate-ide.vercel.app/docs/) · [GitHub Pages mirror](https://javicerodriguez.github.io/mate/)

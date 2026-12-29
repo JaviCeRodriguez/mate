@@ -1,0 +1,770 @@
+//! Opt-in herdr-core terminal transport. The pinned 0.1.23 protocol is used
+//! through `hc connect`; Codex structured chat remains on app-server.
+
+use crate::{
+    provider::Control,
+    runtime::{parse_reply, supports_generation_one, FrameBuffer},
+};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::VecDeque,
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+const VERSION: &str = "hc 0.1.23";
+const MAX_LINE: usize = 1024 * 1024;
+const INITIAL_STREAM_CREDIT: usize = 256 * 1024;
+const MAX_INPUT_QUEUE: usize = 512 * 1024;
+#[cfg(windows)]
+const WINDOWS_BINARY_SHA256: &str =
+    "8694237ae5e205e4c625aa1dbb8d3eb232f4d14e8b718ef7015f276c53d0a50a";
+
+pub struct Config {
+    pub binary: PathBuf,
+    pub state_home: PathBuf,
+    pub config_home: PathBuf,
+    pub session: String,
+}
+
+/// The preview is enabled only by an explicit path and expected executable
+/// digest. A future packaged release must pin its own per-platform digests.
+pub fn selected_binary() -> Result<Option<PathBuf>, String> {
+    let Some(path) = std::env::var_os("MATE_HC_BINARY") else {
+        return Ok(None);
+    };
+    let expected = std::env::var("MATE_HC_SHA256")
+        .map_err(|_| "Set MATE_HC_SHA256 for the opt-in herdr-core binary")?;
+    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid herdr-core SHA-256".into());
+    }
+    let path = PathBuf::from(path);
+    let mut file = File::open(&path).map_err(|_| "herdr-core binary unavailable")?;
+    let mut hasher = Sha256::new();
+    let mut bytes = [0u8; 8192];
+    loop {
+        let read = file
+            .read(&mut bytes)
+            .map_err(|_| "Could not hash herdr-core binary")?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&bytes[..read]);
+    }
+    let actual = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    if actual != expected.to_ascii_lowercase() {
+        return Err("herdr-core binary hash mismatch".into());
+    }
+    #[cfg(windows)]
+    if actual != WINDOWS_BINARY_SHA256 {
+        return Err("herdr-core binary differs from pinned Windows 0.1.23 build".into());
+    }
+    let output = Command::new(&path)
+        .arg("--version")
+        .output()
+        .map_err(|_| "Could not read herdr-core version")?;
+    if !output.status.success() || String::from_utf8_lossy(&output.stdout).trim() != VERSION {
+        return Err("Unsupported herdr-core version; expected 0.1.23".into());
+    }
+    Ok(Some(path))
+}
+
+struct Wire {
+    child: Child,
+    input: ChildStdin,
+    chunks: Receiver<Vec<u8>>,
+    plain: Vec<u8>,
+    frames: FrameBuffer,
+}
+
+struct InputWindow {
+    credit: usize,
+    queued_bytes: usize,
+    queued: VecDeque<Vec<u8>>,
+}
+
+impl InputWindow {
+    fn new() -> Self {
+        Self {
+            credit: INITIAL_STREAM_CREDIT,
+            queued_bytes: 0,
+            queued: VecDeque::new(),
+        }
+    }
+
+    fn enqueue(&mut self, data: Vec<u8>) -> Result<(), String> {
+        if self.queued_bytes.saturating_add(data.len()) > MAX_INPUT_QUEUE {
+            return Err("hc terminal input backlog exceeded limit".into());
+        }
+        self.queued_bytes += data.len();
+        self.queued.push_back(data);
+        Ok(())
+    }
+
+    fn grant(&mut self, amount: u32) {
+        self.credit = self
+            .credit
+            .saturating_add(amount as usize)
+            .min(MAX_INPUT_QUEUE);
+    }
+
+    fn ready(&mut self) -> Option<Vec<u8>> {
+        let size = self.queued.front()?.len();
+        if size > self.credit {
+            return None;
+        }
+        self.credit -= size;
+        self.queued_bytes -= size;
+        self.queued.pop_front()
+    }
+}
+
+impl Wire {
+    fn connect(config: &Config) -> Result<Self, String> {
+        fs::create_dir_all(&config.state_home).map_err(|_| "Could not create hc state")?;
+        fs::create_dir_all(&config.config_home).map_err(|_| "Could not create hc config")?;
+        let mut child = Command::new(&config.binary)
+            .arg("connect")
+            .env("HC_SESSION", &config.session)
+            .env("XDG_STATE_HOME", &config.state_home)
+            .env("XDG_CONFIG_HOME", &config.config_home)
+            .env("HERDR_TELEMETRY", "0")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| "Could not start hc connect")?;
+        let input = child.stdin.take().ok_or("hc stdin unavailable")?;
+        let mut output = child.stdout.take().ok_or("hc stdout unavailable")?;
+        let (sender, chunks) = mpsc::sync_channel(32);
+        thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            while let Ok(size) = output.read(&mut buf) {
+                if size == 0 || sender.send(buf[..size].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            child,
+            input,
+            chunks,
+            plain: Vec::new(),
+            frames: FrameBuffer::default(),
+        })
+    }
+
+    fn chunk(&self, deadline: Instant, cancel: &AtomicBool) -> Result<Option<Vec<u8>>, String> {
+        if cancel.load(Ordering::Acquire) {
+            return Err("Terminal cancelled".into());
+        }
+        if Instant::now() >= deadline {
+            return Err("hc response timed out".into());
+        }
+        match self.chunks.recv_timeout(Duration::from_millis(40)) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err("hc connection closed".into()),
+        }
+    }
+
+    fn plain_call(
+        &mut self,
+        id: u64,
+        method: &str,
+        params: Value,
+        cancel: &AtomicBool,
+    ) -> Result<Value, String> {
+        let request = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
+        self.input
+            .write_all(request.to_string().as_bytes())
+            .and_then(|_| self.input.write_all(b"\n"))
+            .and_then(|_| self.input.flush())
+            .map_err(|_| "Could not send hc hello")?;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(end) = self.plain.iter().position(|b| *b == b'\n') {
+                let line = self.plain.drain(..=end).collect::<Vec<_>>();
+                let result =
+                    parse_reply(&line, id).map_err(|e| format!("Invalid hc hello: {e:?}"))?;
+                let remainder = std::mem::take(&mut self.plain);
+                self.frames
+                    .push(&remainder)
+                    .map_err(|_| "Invalid hc frame after hello")?;
+                return Ok(result);
+            }
+            if self.plain.len() > MAX_LINE {
+                return Err("hc hello too large".into());
+            }
+            if let Some(bytes) = self.chunk(deadline, cancel)? {
+                self.plain.extend_from_slice(&bytes);
+            }
+        }
+    }
+
+    fn frame(&mut self, channel: u32, kind: u8, payload: &[u8]) -> Result<(), String> {
+        let length = u32::try_from(payload.len()).map_err(|_| "hc frame too large")?;
+        self.input
+            .write_all(&channel.to_le_bytes())
+            .and_then(|_| self.input.write_all(&[kind]))
+            .and_then(|_| self.input.write_all(&length.to_le_bytes()))
+            .and_then(|_| self.input.write_all(payload))
+            .and_then(|_| self.input.flush())
+            .map_err(|_| "Could not send hc frame".into())
+    }
+
+    fn next_frame(
+        &mut self,
+        deadline: Instant,
+        cancel: &AtomicBool,
+    ) -> Result<Option<(u32, u8, Vec<u8>)>, String> {
+        if let Some(frame) = self.frames.next().map_err(|_| "Invalid hc frame")? {
+            return Ok(Some(frame));
+        }
+        if let Some(bytes) = self.chunk(deadline, cancel)? {
+            self.frames.push(&bytes).map_err(|_| "Invalid hc frame")?;
+        }
+        self.frames.next().map_err(|_| "Invalid hc frame".into())
+    }
+
+    fn framed_call(
+        &mut self,
+        id: u64,
+        method: &str,
+        params: Value,
+        cancel: &AtomicBool,
+    ) -> Result<Value, String> {
+        let request = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
+        self.frame(0, 0, request.to_string().as_bytes())?;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some((channel, kind, payload)) = self.next_frame(deadline, cancel)? {
+                if channel != 0 || kind != 0 {
+                    return Err("Unexpected hc stream frame during request".into());
+                }
+                let message: Value =
+                    serde_json::from_slice(&payload).map_err(|_| "Invalid hc JSON-RPC response")?;
+                if message.get("method").is_some() {
+                    // Notifications do not grant permissions or alter request identity.
+                    continue;
+                }
+                return parse_reply(&payload, id).map_err(|e| format!("hc request failed: {e:?}"));
+            }
+        }
+    }
+}
+
+impl Drop for Wire {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn check_hello(result: &Value) -> Result<(), String> {
+    let methods = result["methods"]
+        .as_array()
+        .ok_or("hc hello omitted methods")?;
+    for required in [
+        "terminal.run",
+        "terminal.list",
+        "terminal.attach",
+        "terminal.kill",
+    ] {
+        if !methods.iter().any(|m| m.as_str() == Some(required)) {
+            return Err(format!("hc lacks {required}"));
+        }
+    }
+    if !supports_generation_one(result)
+        || result["framed"] != true
+        || result["version"].as_str() != Some("0.1.23")
+        || !result["features"].is_array()
+    {
+        return Err("Incompatible hc hello".into());
+    }
+    Ok(())
+}
+
+pub fn preflight(config: &Config, cancel: &AtomicBool) -> Result<(), String> {
+    let mut wire = Wire::connect(config)?;
+    let hello = wire.plain_call(1, "hello", json!({"generation":1,"framed":true}), cancel)?;
+    check_hello(&hello)?;
+    let list = wire.framed_call(2, "terminal.list", json!({}), cancel)?;
+    if !list["terminals"].is_array() {
+        return Err("hc terminal list unavailable".into());
+    }
+    Ok(())
+}
+
+fn workspace_label(root: &Path) -> String {
+    let mut hash = Sha256::new();
+    hash.update(root.to_string_lossy().as_bytes());
+    hash.finalize()
+        .iter()
+        .take(12)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn matching_live_terminal<'a>(
+    list: &'a Value,
+    root: &Path,
+    program: &Path,
+) -> Result<Option<&'a Value>, String> {
+    let terminals = list["terminals"]
+        .as_array()
+        .ok_or("hc terminal list missing")?;
+    let live = terminals
+        .iter()
+        .filter(|t| t["state"] == "live")
+        .collect::<Vec<_>>();
+    if live.len() > 1 {
+        return Err("Multiple Mate terminals found for this workspace".into());
+    }
+    let Some(terminal) = live.first() else {
+        return Ok(None);
+    };
+    let cwd = terminal["cwd"].as_str().ok_or("hc terminal cwd missing")?;
+    let executable = terminal["argv"][0]
+        .as_str()
+        .ok_or("hc terminal argv missing")?;
+    let selected_root = root
+        .canonicalize()
+        .map_err(|_| "Selected workspace unavailable")?;
+    let reported_root = Path::new(cwd)
+        .canonicalize()
+        .map_err(|_| "hc terminal cwd unavailable")?;
+    let selected_program = program
+        .canonicalize()
+        .map_err(|_| "Selected CLI unavailable")?;
+    let reported_program = Path::new(executable)
+        .canonicalize()
+        .map_err(|_| "hc terminal CLI unavailable")?;
+    if reported_root != selected_root
+        || reported_program != selected_program
+        || terminal["keep"] != false
+        || terminal["labels"]["mate_workspace"].as_str() != Some(workspace_label(root).as_str())
+    {
+        return Err("hc terminal does not match this workspace or CLI".into());
+    }
+    Ok(Some(terminal))
+}
+
+fn kill_terminal(config: &Config, address: &str) -> Result<(), String> {
+    let mut child = Command::new(&config.binary)
+        .args(["kill", "--json", address])
+        .env("HC_SESSION", &config.session)
+        .env("XDG_STATE_HOME", &config.state_home)
+        .env("XDG_CONFIG_HOME", &config.config_home)
+        .env("HERDR_TELEMETRY", "0")
+        .env("DO_NOT_TRACK", "1")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "Could not request hc terminal stop")?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(status) = child.try_wait().map_err(|_| "hc stop status unavailable")? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err("hc terminal stop failed".into())
+            };
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("hc terminal stop timed out".into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
+    config: &Config,
+    root: &Path,
+    program: &Path,
+    args: &[&str],
+    cancel: &AtomicBool,
+    control: Receiver<Control>,
+    mut emit: F,
+) -> Result<(), String> {
+    let mut wire = Wire::connect(config)?;
+    let hello = wire.plain_call(1, "hello", json!({"generation":1,"framed":true}), cancel)?;
+    check_hello(&hello)?;
+    let label = workspace_label(root);
+    let name = format!("mate-{label}");
+    let list = wire.framed_call(
+        2,
+        "terminal.list",
+        json!({"labels":{"mate_workspace":label}}),
+        cancel,
+    )?;
+    let existing = matching_live_terminal(&list, root, program)?;
+    let reused = existing.is_some();
+    let run = if let Some(existing) = existing {
+        existing.clone()
+    } else {
+        let mut argv = vec![program.to_string_lossy().into_owned()];
+        argv.extend(args.iter().map(|s| s.to_string()));
+        let started = wire.framed_call(
+            3,
+            "terminal.run",
+            json!({"argv":argv,"cwd":root,"name":name,"keep":false,"wait":false,"no_parent":true,"no_notify":true,"size":{"rows":25,"cols":100},"labels":{"mate_workspace":label}}),
+            cancel,
+        );
+        match started {
+            Ok(value) => value,
+            Err(error) => {
+                // The reply may have been lost after core accepted the run.
+                // Never kill by a reused name: another Mate window may own it.
+                // The next explicit Start can reconcile the workspace label.
+                return Err(error);
+            }
+        }
+    };
+    let address = match run["address"].as_str() {
+        Some(address) => address.to_string(),
+        None => {
+            return Err("hc omitted terminal address".into());
+        }
+    };
+    let mut detached = false;
+    let outcome = (|| -> Result<(), String> {
+        let attached = wire.framed_call(
+            4,
+            "terminal.attach",
+            json!({"terminal":address,"rows":25,"cols":100,"history":0,"observe":false}),
+            cancel,
+        )?;
+        let channel = attached["channel"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| *n != 0)
+            .ok_or("hc omitted attach channel")?;
+        emit(
+            "ready",
+            vec![],
+            if reused {
+                "Reattached Claude Code terminal on herdr-core"
+            } else {
+                "Claude Code terminal on herdr-core"
+            },
+        );
+        wire.frame(channel, 4, &[1])?; // FOCUS: viewer gained focus.
+        let started = Instant::now();
+        let mut input_window = InputWindow::new();
+        loop {
+            if cancel.load(Ordering::Acquire)
+                || started.elapsed() > Duration::from_secs(60 * 60 * 8)
+            {
+                break Ok(());
+            }
+            for _ in 0..16 {
+                match control.try_recv() {
+                    Ok(Control::TerminalInput { data }) => input_window.enqueue(data)?,
+                    Ok(Control::TerminalCredit { bytes }) => {
+                        wire.frame(channel, 1, &bytes.to_le_bytes())?;
+                    }
+                    Ok(Control::TerminalResize { rows, cols }) => {
+                        let mut size = Vec::with_capacity(4);
+                        size.extend_from_slice(&cols.clamp(20, 400).to_le_bytes());
+                        size.extend_from_slice(&rows.clamp(5, 200).to_le_bytes());
+                        wire.frame(channel, 3, &size)?;
+                    }
+                    Ok(Control::TerminalDetach) => {
+                        detached = true;
+                        wire.frame(channel, 2, &[])?;
+                        break;
+                    }
+                    Ok(Control::Approval { .. }) => {}
+                    Err(_) => break,
+                }
+            }
+            if detached {
+                break Ok(());
+            }
+            while let Some(data) = input_window.ready() {
+                wire.frame(channel, 0, &data)?;
+            }
+            match wire.next_frame(Instant::now() + Duration::from_millis(100), cancel) {
+                Ok(Some((seen, 0, bytes))) if seen == channel => {
+                    emit("data", bytes, "");
+                }
+                Ok(Some((seen, 2, _))) if seen == channel => break Ok(()),
+                Ok(Some((seen, 1, bytes))) if seen == channel && bytes.len() == 4 => {
+                    input_window.grant(u32::from_le_bytes(bytes.try_into().unwrap()));
+                }
+                Ok(Some((0, 0, _))) | Ok(None) => {} // Async status is reconciled separately.
+                Ok(Some(_)) => break Err("Unexpected hc attach frame".into()),
+                Err(e) if e == "hc response timed out" => {}
+                Err(e) if e == "Terminal cancelled" => break Ok(()),
+                Err(e) => break Err(e),
+            }
+        }
+    })();
+    if detached {
+        emit("status", vec![], "Detached; terminal remains in herdr-core");
+        return outcome;
+    }
+    if preserve_reused_terminal(reused, &outcome) {
+        emit(
+            "status",
+            vec![],
+            "herdr-core connection failed; existing terminal remains available for explicit reattachment",
+        );
+        return outcome;
+    }
+    let stopped = kill_terminal(config, &address);
+    if stopped.is_ok() {
+        emit("status", vec![], "Terminal closed");
+    } else {
+        emit(
+            "status",
+            vec![],
+            "Terminal may still be running in herdr-core",
+        );
+    }
+    outcome.and(stopped)
+}
+
+fn preserve_reused_terminal(reused: bool, outcome: &Result<(), String>) -> bool {
+    reused && outcome.is_err()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attach_failure_keeps_existing_terminal_for_explicit_retry() {
+        let failed: Result<(), String> = Err("hc connection closed".into());
+        assert!(preserve_reused_terminal(true, &failed));
+        assert!(!preserve_reused_terminal(false, &failed));
+        assert!(!preserve_reused_terminal(true, &Ok(())));
+    }
+
+    #[test]
+    fn hello_rejects_missing_capabilities_and_version() {
+        let good = json!({"generation":1,"version":"0.1.23","framed":true,"features":[],"methods":["terminal.run","terminal.list","terminal.attach","terminal.kill"]});
+        assert!(check_hello(&good).is_ok());
+        let mut missing = good.clone();
+        missing["methods"] = json!(["terminal.run"]);
+        assert!(check_hello(&missing).is_err());
+        let mut newer = good;
+        newer["version"] = json!("0.1.24");
+        assert!(check_hello(&newer).is_err());
+    }
+
+    #[test]
+    fn input_window_waits_for_credit_and_bounds_backlog() {
+        let mut input = InputWindow::new();
+        input.enqueue(vec![b'a'; INITIAL_STREAM_CREDIT]).unwrap();
+        input.enqueue(vec![b'b'; 10]).unwrap();
+        assert_eq!(input.ready().unwrap().len(), INITIAL_STREAM_CREDIT);
+        assert!(input.ready().is_none());
+        input.grant(10);
+        assert_eq!(input.ready().unwrap(), vec![b'b'; 10]);
+        assert!(input.enqueue(vec![0; MAX_INPUT_QUEUE + 1]).is_err());
+    }
+
+    #[test]
+    #[ignore = "Requires an explicitly supplied, hash-verified hc 0.1.23 binary; runs no agent"]
+    fn isolated_live_attach_and_cancel() {
+        let binary = selected_binary().unwrap().expect("MATE_HC_BINARY required");
+        let scratch = tempfile::tempdir().unwrap();
+        let config = Config {
+            binary,
+            state_home: scratch.path().join("state"),
+            config_home: scratch.path().join("config"),
+            session: format!("mate-test-{}", std::process::id()),
+        };
+        let cancel = AtomicBool::new(false);
+        preflight(&config, &cancel).unwrap();
+        let (_sender, control) = mpsc::sync_channel(1);
+        #[cfg(windows)]
+        let program = Path::new("C:\\Windows\\System32\\cmd.exe");
+        #[cfg(windows)]
+        let args: &[&str] = &["/D", "/Q", "/K", "echo MATE_HC_SMOKE"];
+        #[cfg(not(windows))]
+        let program = Path::new("/bin/sh");
+        #[cfg(not(windows))]
+        let args: &[&str] = &["-c", "printf MATE_HC_SMOKE; sleep 30"];
+        let mut output = String::new();
+        let result = run_program(
+            &config,
+            scratch.path(),
+            program,
+            args,
+            &cancel,
+            control,
+            |kind, bytes, _| {
+                if kind == "data" {
+                    output.push_str(&String::from_utf8_lossy(&bytes));
+                    if output.contains("MATE_HC_SMOKE") {
+                        cancel.store(true, Ordering::Release);
+                    }
+                }
+            },
+        );
+        let _ = Command::new(&config.binary)
+            .args(["server", "stop"])
+            .env("HC_SESSION", &config.session)
+            .env("XDG_STATE_HOME", &config.state_home)
+            .env("XDG_CONFIG_HOME", &config.config_home)
+            .output();
+        assert!(result.is_ok(), "{result:?}");
+        assert!(output.contains("MATE_HC_SMOKE"));
+    }
+
+    #[test]
+    #[ignore = "Requires pinned hc binary; uses only a disposable shell and isolated state"]
+    fn isolated_detach_and_reattach() {
+        let binary = selected_binary().unwrap().expect("MATE_HC_BINARY required");
+        let scratch = tempfile::tempdir().unwrap();
+        let config = Config {
+            binary,
+            state_home: scratch.path().join("state"),
+            config_home: scratch.path().join("config"),
+            session: format!("mate-reattach-{}", std::process::id()),
+        };
+        #[cfg(windows)]
+        let program = Path::new("C:\\Windows\\System32\\cmd.exe");
+        #[cfg(windows)]
+        let args: &[&str] = &["/D", "/Q", "/K", "echo MATE_REATTACH_SMOKE"];
+        #[cfg(not(windows))]
+        let program = Path::new("/bin/sh");
+        #[cfg(not(windows))]
+        let args: &[&str] = &["-c", "printf MATE_REATTACH_SMOKE; sleep 30"];
+        let result = (|| -> Result<(), String> {
+            let first_cancel = AtomicBool::new(false);
+            let (sender, control) = mpsc::sync_channel(1);
+            let mut output = String::new();
+            run_program(
+                &config,
+                scratch.path(),
+                program,
+                args,
+                &first_cancel,
+                control,
+                |kind, bytes, _| {
+                    if kind == "data" {
+                        output.push_str(&String::from_utf8_lossy(&bytes));
+                        if output.contains("MATE_REATTACH_SMOKE") {
+                            let _ = sender.try_send(Control::TerminalDetach);
+                        }
+                    }
+                },
+            )?;
+            let second_cancel = AtomicBool::new(false);
+            let (_sender, control) = mpsc::sync_channel(1);
+            let mut reattached = false;
+            run_program(
+                &config,
+                scratch.path(),
+                program,
+                args,
+                &second_cancel,
+                control,
+                |kind, bytes, text| {
+                    if kind == "ready" && text.starts_with("Reattached") {
+                        reattached = true;
+                        second_cancel.store(true, Ordering::Release);
+                    }
+                    let _ = bytes;
+                },
+            )?;
+            if !reattached {
+                return Err("hc did not reattach existing terminal".into());
+            }
+            Ok(())
+        })();
+        let _ = Command::new(&config.binary)
+            .args(["server", "stop"])
+            .env("HC_SESSION", &config.session)
+            .env("XDG_STATE_HOME", &config.state_home)
+            .env("XDG_CONFIG_HOME", &config.config_home)
+            .output();
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    #[test]
+    #[ignore = "Requires pinned hc binary; sends only a disposable shell input"]
+    fn isolated_input_resize_and_cancel() {
+        let binary = selected_binary().unwrap().expect("MATE_HC_BINARY required");
+        let scratch = tempfile::tempdir().unwrap();
+        let config = Config {
+            binary,
+            state_home: scratch.path().join("state"),
+            config_home: scratch.path().join("config"),
+            session: format!("mate-input-{}", std::process::id()),
+        };
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let watchdog = cancel.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(10));
+            watchdog.store(true, Ordering::Release);
+        });
+        let (sender, control) = mpsc::sync_channel(4);
+        #[cfg(windows)]
+        let program = Path::new("C:\\Windows\\System32\\cmd.exe");
+        #[cfg(windows)]
+        let args: &[&str] = &["/D", "/Q", "/K"];
+        #[cfg(not(windows))]
+        let program = Path::new("/bin/sh");
+        #[cfg(not(windows))]
+        let args: &[&str] = &[];
+        let mut output = String::new();
+        let result = run_program(
+            &config,
+            scratch.path(),
+            program,
+            args,
+            &cancel,
+            control,
+            |kind, bytes, _| {
+                if kind == "ready" {
+                    sender
+                        .try_send(Control::TerminalResize {
+                            rows: 30,
+                            cols: 100,
+                        })
+                        .unwrap();
+                    sender
+                        .try_send(Control::TerminalInput {
+                            data: b"echo MATE_INPUT_SMOKE\r".to_vec(),
+                        })
+                        .unwrap();
+                }
+                if kind == "data" {
+                    output.push_str(&String::from_utf8_lossy(&bytes));
+                    if output.contains("MATE_INPUT_SMOKE") {
+                        cancel.store(true, Ordering::Release);
+                    }
+                }
+            },
+        );
+        let _ = Command::new(&config.binary)
+            .args(["server", "stop"])
+            .env("HC_SESSION", &config.session)
+            .env("XDG_STATE_HOME", &config.state_home)
+            .env("XDG_CONFIG_HOME", &config.config_home)
+            .output();
+        assert!(result.is_ok(), "{result:?}");
+        assert!(output.contains("MATE_INPUT_SMOKE"));
+    }
+}

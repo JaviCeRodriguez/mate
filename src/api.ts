@@ -32,7 +32,7 @@ export type Message = {
 };
 export type TerminalEvent = {
   run_id: string;
-  kind: "ready" | "data" | "status" | "error" | "end";
+  kind: "ready" | "data" | "status" | "error" | "end" | "backend";
   data: number[];
   text: string;
 };
@@ -329,11 +329,17 @@ export const api = {
   terminalInput: async (runId: string, data: string) => {
     if (native) return invoke<void>("terminal_input", { runId, data });
   },
+  terminalCredit: async (runId: string, bytes: number) => {
+    if (native) return invoke<void>("terminal_credit", { runId, bytes });
+  },
   terminalResize: async (runId: string, rows: number, cols: number) => {
     if (native) return invoke<void>("terminal_resize", { runId, rows, cols });
   },
   terminalStop: async (runId: string) => {
     if (native) return invoke<void>("terminal_stop", { runId });
+  },
+  terminalDetach: async (runId: string) => {
+    if (native) return invoke<void>("terminal_detach", { runId });
   },
   onTerminal: async (fn: (ev: TerminalEvent) => void) =>
     native

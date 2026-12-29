@@ -1,6 +1,6 @@
 # Proactive local bots: Mate's future direction
 
-Status: planned for M4, not implemented. This page describes what Mate could build within its local-first Agent IDE. No bot, schedule, connector or background agent is available today. The stages below are acceptance gates, not a release promise.
+Status: planned for W3 after runtime, session and permission gates; not implemented. This page describes what Mate could build within its local-first Agent IDE. No bot, schedule, connector or background agent is available today. The stages below are acceptance gates, not a release promise.
 
 ## A bot with a job and a boundary
 
@@ -51,7 +51,7 @@ Acceptance: a Builder-to-Reviewer-to-Tester run is inspectable end-to-end, does 
 
 Acceptance: forged/duplicate events, unapproved senders, prompt injection and attempts to widen permissions are refused or quarantined; an owner can inspect the reason and revoke access without erasing audit history.
 
-## What Mate deliberately excludes from M4
+## What Mate deliberately excludes from W3
 
 - Direct model inference APIs, cloud-hosted credential proxies, hidden fallback providers or shared account tokens. Only approved official CLI/ACP adapters run locally; provider entitlement and actual consumption remain subject to provider terms.
 - Unattended repository edits, PR publication/merge, external messages, production restarts, deploys, purchases, packaging or release creation. Any later ability to do these needs its own explicit, bounded user approval; background work is not enabled by default.

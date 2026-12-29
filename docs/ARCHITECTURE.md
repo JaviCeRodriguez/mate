@@ -1,5 +1,9 @@
 # Architecture
 
+The diagram below describes the **current** shipping paths. The [staged terminal runtime decision](adr/012-replaceable-terminal-runtime.md) includes the future boundary and gates. Mate retains its own Tauri/React application, workspace and structured Codex conversation. The `hc` experiment is limited to replaceable terminal infrastructure; it is not a UI fork, a permission broker or a chat protocol replacement.
+
+The [pinned `hc` adapter and lifecycle evidence](HERDR-SPIKE.md) are recorded separately from platform-wide validation. The adapter is opt-in through a verified executable path and hash. It uses local `hc connect` JSON-RPC/framed streams, `keep:false`, a Mate app-data state/config and a workspace label. It can detach on window close and reattach a matching live terminal after an explicit user action. Explicit Stop kills that terminal. Once the remaining gates pass, `hc` is intended to become the default terminal execution and coordination path; equivalent native lifetime code can then be removed after parity tests.
+
 ```mermaid
 flowchart LR
   accTitle: Mate native architecture
@@ -22,6 +26,19 @@ Claude terminal opens an unmodified installed binary from PATH in selected root,
 
 No network server, direct inference API, custom OAuth, credential proxy or telemetry in Mate. Frontend coalesces streaming events and bounds chat history; file editor and terminal chunks load only upon use.
 
+## Module boundaries
+
+| Module | Current owner | Planned boundary |
+| --- | --- | --- |
+| `runtime`, `provider`, `session` | Rust PTY default, opt-in pinned `hc` terminal adapter and Codex app-server; local scoped IDs | Pinned `hc` as default after gates, provider-neutral CLI/ACP contract, explicit recovery state |
+| `workspace` | Typed Rust commands with canonical root and compare-before-save | Continue scoped file operations for editor and diagram assets |
+| `git` | Not implemented | Read-only DAG/diffs first, later confirmed staging/worktrees |
+| `diagrams` | Mermaid display for agent content | Lazy Excalidraw React tab with local assets and a versioned Mate diagram skill |
+| `bots`, `usage`, `remote` | Not implemented | Opt-in routines, source-labelled local usage, and a paired read-only mobile companion |
+| `web` | Separate static landing/docs | Publish only verified desktop capability and explicit future gates |
+
+The React renderer never chooses an arbitrary executable path or host file path. Rust owns processes, local runtime IPC, scoped file access and cancellation. The selected provider owns its login and approval semantics; Mate never extracts tokens. `hc` runs with the OS user's permissions and retains terminal state, so adopting it requires a data-at-rest, update, telemetry and local socket review. Its OSC 7501 status is only an optional signal from programs that emit it, never an approval decision or proof that all agents are discoverable. Window close now detaches an opt-in `hc` terminal and stops the native PTY; explicit Stop kills either. Current Mate can reattach only one `hc` terminal for the same workspace and CLI. It does not silently resume provider work after OS restart.
+
 ## Decisions
 - [ADR-001](adr/001-desktop-stack.md) – native shell.
 - [ADR-002](adr/002-provider-boundary.md) – official CLI boundaries.
@@ -29,4 +46,5 @@ No network server, direct inference API, custom OAuth, credential proxy or telem
 - [ADR-004](adr/004-agent-session-engine.md) – process lifecycle, approvals, and local metadata.
 - [ADR-005](adr/005-m2-workspace-editor.md) – bounded editor operations and their file boundary.
 - [ADR-006](adr/006-session-first-navigation.md) – project-scoped sessions, history read and panel sizing.
+- [ADR-012](adr/012-replaceable-terminal-runtime.md) – independent client and gated terminal runtime experiment.
 - [Performance budget](PERFORMANCE.md).

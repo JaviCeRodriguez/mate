@@ -146,7 +146,9 @@ fn say(app: &AppHandle, id: &str, kind: &str, text: &str) {
 pub enum Control {
     Approval { token: String, decision: String },
     TerminalInput { data: Vec<u8> },
+    TerminalCredit { bytes: u32 },
     TerminalResize { rows: u16, cols: u16 },
+    TerminalDetach,
 }
 pub struct RunOptions {
     pub id: String,
@@ -563,7 +565,12 @@ fn run_inner(
                         )
                     }
                 }
-                Ok(Control::TerminalInput { .. } | Control::TerminalResize { .. }) => {}
+                Ok(
+                    Control::TerminalInput { .. }
+                    | Control::TerminalCredit { .. }
+                    | Control::TerminalResize { .. }
+                    | Control::TerminalDetach,
+                ) => {}
                 Err(_) => break,
             }
         }

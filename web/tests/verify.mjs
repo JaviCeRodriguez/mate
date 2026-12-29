@@ -17,8 +17,8 @@ async function walk(dir) {
 const files = (await walk(dist)).filter((file) => file.endsWith(".html"));
 assert.equal(
   files.length,
-  14,
-  "Expected landing plus thirteen documentation routes",
+  15,
+  "Expected landing plus fourteen documentation routes",
 );
 let links = 0;
 for (const file of files) {

@@ -106,6 +106,13 @@ const sections = [
     source: "docs/VERIFICATION.md",
   },
   {
+    slug: "modules",
+    title: "Workspace modules",
+    group: "Project",
+    desc: "Current Mate views and gated future capabilities.",
+    source: "docs/MODULES.md",
+  },
+  {
     slug: "roadmap",
     title: "Roadmap",
     group: "Project",
@@ -248,28 +255,28 @@ function button(path, label, style = "") {
 function home() {
   const steps = [
     [
-      "M0 · Desktop foundation",
-      "Native workspace editor, early provider adapter and build workflow.",
-      sessionAlpha ? "Foundation" : "Current alpha",
+      "M0–M2 · Mate foundation",
+      "Own session-first UI, scoped editor, Codex chat and Claude terminal; validation is partial.",
+      "Alpha",
     ],
     [
-      "M1 · Agent sessions",
-      "Structured CLI chat, resumable threads and native approval controls.",
-      sessionAlpha ? "0.2 alpha" : "In development",
+      "R0–R1 · Terminal runtime",
+      "Verify herdr-core as Mate's primary terminal runtime; preserve the current path during migration.",
+      "In progress",
     ],
     [
-      "M2 · Full IDE",
-      "Tabs, Git worktrees, terminal, file search and language-server support.",
+      "R2 + W1–W2 · Sessions and tools",
+      "Provider adapters, real Git history and local Excalidraw diagrams.",
       "Planned",
     ],
     [
-      "M3 · Your own models",
-      "Local compatible CLIs and explicit capability discovery.",
+      "W3–W4 · Extensions",
+      "Source-labelled usage, voluntary bots and a secure mobile companion.",
       "Planned",
     ],
   ];
   return (
-    '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><img class="hero-mark" src="' + url("favicon.svg") + '" width="82" height="82" alt=""><h1>Good code.<br>Better <span>company.</span></h1><p>A local-first Agent IDE, made in Argentina. Develop with your coding agents, manage sessions and edit files manually. Your machine, your subscription, your call.</p><div class="actions">' +
+    '<main id="main"><div class="shell"><section class="hero"><div class="hero-intro"><div><img class="hero-mark" src="' + url("favicon.svg") + '" width="82" height="82" alt=""><h1>Good code.<br>Better <span>company.</span></h1><p>A local-first Agent IDE, made in Argentina. Develop with your coding agents, manage sessions and edit files manually. Mate owns its interface and is migrating terminal execution to herdr-core under verification gates.</p><div class="actions">' +
     button(url("docs/getting-started/"), "Build from source") +
     button(repo, "View on GitHub", "secondary") +
     '</div></div><div class="hero-side"><div class="status"><i class="dot"></i> Open-source development alpha &middot; ' +
@@ -304,6 +311,10 @@ function home() {
     url("docs/architecture/") +
     '">Explore the architecture ' +
     icon("arrow") +
+    '</a><a class="inline-link" href="' +
+    url("docs/modules/") +
+    '">Browse module status ' +
+    icon("arrow") +
     '</a></section><section class="section reveal"><h2>Build in the open.</h2><p class="lead">Milestones are acceptance gates, not promises or launch dates. Every new capability should be reviewable, testable and explicit about what it can do.</p><div class="roadmap-grid"><ol class="roadmap-steps">' +
     steps
       .map(
@@ -319,7 +330,7 @@ function home() {
           "</span></li>",
       )
       .join("") +
-    '</ol><article class="bot-panel"><span class="future-label">Future exploration</span><h3>Agents that know when to help.</h3><p>Mate could offer local bots with defined roles and routines you choose to enable. See each task\'s scope and activity, review suggestions and proposed changes, and pause or stop a routine at any time. This is planned for M4.</p><div class="bot-flow"><div class="bot-flow-row">' +
+    '</ol><article class="bot-panel"><span class="future-label">Future exploration</span><h3>Agents that know when to help.</h3><p>Mate could offer local bots with defined roles and routines you choose to enable. See each task\'s scope and activity, review suggestions and proposed changes, and pause or stop a routine at any time. This is planned for W3.</p><div class="bot-flow"><div class="bot-flow-row">' +
     icon("calendar") +
     '<span>Scheduled task or local event</span><span>Opt in</span></div><div class="bot-flow-row">' +
     icon("activity") +
@@ -576,7 +587,7 @@ Mate's file editor and provider sessions are separate capabilities. The permissi
 
 ## Coming later
 
-Git diffs, worktrees, rename/move, editor tabs, file watching, search and language-server support are part of the Full IDE milestone, not current feature claims.
+Git DAG/diffs and worktrees, file watching, conflict resolution and language-server support remain future work. Rename/move, multiple file tabs and bounded search are in the alpha, with native cross-platform QA still pending.
 `;
 const spanish = `# Inicio rápido
 
@@ -673,18 +684,6 @@ async function doc(section) {
       body =
         '<ol class="arch-flow" aria-label="Architecture flow"><li><strong>React / CodeMirror</strong><p>Native WebView interface, manually edit and view files.</p></li><li><strong>Typed Tauri IPC</strong><p>Explicit native command boundary.</p></li><li><strong>Rust core</strong><p>Selected workspace operations and provider process management.</p></li><li><strong>Installed CLI</strong><p>Official provider controls its own authentication and permissions.</p></li></ol>' +
         body;
-    }
-    if (
-      current === "roadmap" &&
-      !source.includes("M4 - Proactive local bots")
-    ) {
-      body +=
-        '<h2 id="future-bots">Future · Proactive bots</h2><p>Possible local opt-in checks triggered by a schedule or local event. Start from a defined read-only scope, surface findings and proposed changes, require explicit human review for writes, and offer pause and stop controls. No auto-spending or automatic external actions. This is an exploration, not a shipped feature.</p>';
-      headings.push({
-        id: "future-bots",
-        title: "Future · Proactive bots",
-        level: 2,
-      });
     }
     if (current === "verification")
       body +=

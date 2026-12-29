@@ -1,4 +1,7 @@
-use crate::provider::{find_executable, Control};
+use crate::{
+    herdr,
+    provider::{find_executable, Control},
+};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use serde::Serialize;
 use std::{
@@ -11,7 +14,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 #[derive(Clone, Serialize)]
 struct TerminalEvent {
     run_id: String,
@@ -45,7 +48,82 @@ pub fn run(
     cancel: &AtomicBool,
     control: Receiver<Control>,
 ) {
-    let result = run_inner(app, root, id, cancel, control);
+    let Some(program) = find_executable("claude") else {
+        emit(
+            app,
+            id,
+            "error",
+            vec![],
+            "Install the official Claude Code CLI first",
+        );
+        return;
+    };
+    let result = match herdr::selected_binary() {
+        Ok(Some(binary)) => {
+            let candidate = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| e.to_string())
+                .and_then(|data| {
+                    let config = herdr::Config {
+                        binary,
+                        state_home: data.join("herdr-state"),
+                        config_home: data.join("herdr-config"),
+                        session: "mate".into(),
+                    };
+                    herdr::preflight(&config, cancel)?;
+                    Ok(config)
+                });
+            match candidate {
+                Ok(config) => {
+                    emit(app, id, "backend", vec![], "herdr-core");
+                    herdr::run_program(
+                        &config,
+                        root,
+                        &program,
+                        &[],
+                        cancel,
+                        control,
+                        |kind, bytes, text| {
+                            emit(app, id, kind, bytes, text);
+                        },
+                    )
+                }
+                Err(reason) => {
+                    if cancel.load(Ordering::Acquire) {
+                        return emit(app, id, "status", vec![], "Terminal launch cancelled");
+                    }
+                    emit(
+                        app,
+                        id,
+                        "status",
+                        vec![],
+                        &format!("herdr-core preflight failed: {reason}; using native PTY"),
+                    );
+                    emit(app, id, "backend", vec![], "Native PTY");
+                    run_inner(app, root, id, cancel, control)
+                }
+            }
+        }
+        Ok(None) => {
+            emit(app, id, "backend", vec![], "Native PTY");
+            run_inner(app, root, id, cancel, control)
+        }
+        Err(reason) => {
+            if cancel.load(Ordering::Acquire) {
+                return emit(app, id, "status", vec![], "Terminal launch cancelled");
+            }
+            emit(
+                app,
+                id,
+                "status",
+                vec![],
+                &format!("herdr-core unavailable: {reason}; using native PTY"),
+            );
+            emit(app, id, "backend", vec![], "Native PTY");
+            run_inner(app, root, id, cancel, control)
+        }
+    };
     if let Err(e) = result {
         emit(app, id, "error", vec![], &e)
     }
@@ -129,8 +207,13 @@ fn run_inner(
                         break;
                     }
                 }
+                Ok(Control::TerminalCredit { .. }) => {}
                 Ok(Control::TerminalResize { rows, cols }) => {
                     let _ = pair.master.resize(size(rows, cols));
+                }
+                Ok(Control::TerminalDetach) => {
+                    cancel.store(true, Ordering::Release);
+                    break;
                 }
                 Ok(Control::Approval { .. }) => {}
                 Err(_) => break,
@@ -228,7 +311,7 @@ mod tests {
         drop(writer);
         drop(pair.master);
         let _ = child.wait();
-        assert_eq!(result.unwrap(), true);
+        assert!(result.unwrap());
     }
     #[test]
     fn pty_size_limits() {

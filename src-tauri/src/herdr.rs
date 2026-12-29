@@ -836,6 +836,78 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Requires pinned hc binary; restarts only an isolated no-agent core"]
+    fn isolated_core_restart_reconciles_running_shell() {
+        let binary = selected_binary().unwrap().expect("MATE_HC_BINARY required");
+        let scratch = tempfile::tempdir().unwrap();
+        let config = Config {
+            binary,
+            state_home: scratch.path().join("state"),
+            config_home: scratch.path().join("config"),
+            session: format!("mate-restart-{}", std::process::id()),
+        };
+        let cancel = AtomicBool::new(false);
+        let result = (|| -> Result<(), String> {
+            let mut first = Wire::connect(&config)?;
+            let hello =
+                first.plain_call(1, "hello", json!({"generation":1,"framed":true}), &cancel)?;
+            check_hello(&hello)?;
+            #[cfg(windows)]
+            let argv = json!(["C:\\Windows\\System32\\cmd.exe", "/D", "/Q", "/K"]);
+            #[cfg(not(windows))]
+            let argv = json!(["/bin/sh", "-c", "sleep 30"]);
+            let run = first.framed_call(
+                2,
+                "terminal.run",
+                json!({"argv":argv,"cwd":scratch.path(),"name":"mate-core-restart","keep":false,"wait":false,"no_parent":true,"no_notify":true,"labels":{"mate_restart":"yes"}}),
+                &cancel,
+            )?;
+            let address = run["address"]
+                .as_str()
+                .ok_or("hc omitted terminal address")?;
+            drop(first);
+            let status = core_command(&config)?
+                .args(["server", "restart", "--json"])
+                .output()
+                .map_err(|_| "Could not restart isolated hc core")?;
+            if !status.status.success() {
+                return Err("Isolated hc core restart failed".into());
+            }
+            let mut second = Wire::connect(&config)?;
+            let hello =
+                second.plain_call(1, "hello", json!({"generation":1,"framed":true}), &cancel)?;
+            check_hello(&hello)?;
+            let list = second.framed_call(
+                2,
+                "terminal.list",
+                json!({"labels":{"mate_restart":"yes"}}),
+                &cancel,
+            )?;
+            if list["terminals"]
+                .as_array()
+                .and_then(|t| t.first())
+                .and_then(|t| t["address"].as_str())
+                != Some(address)
+            {
+                return Err("Running terminal was lost across core restart".into());
+            }
+            let attached = second.framed_call(
+                3,
+                "terminal.attach",
+                json!({"terminal":address,"rows":25,"cols":100,"history":0,"observe":false}),
+                &cancel,
+            )?;
+            if attached["channel"].as_u64().unwrap_or(0) == 0 {
+                return Err("Reattach after core restart failed".into());
+            }
+            Ok(())
+        })();
+        let _ = kill_terminal(&config, "mate-core-restart");
+        stop_test_core(&config);
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    #[test]
     #[ignore = "Requires pinned hc binary; launches two isolated disposable shells"]
     fn isolated_two_workspaces_have_independent_lifetimes() {
         let binary = selected_binary().unwrap().expect("MATE_HC_BINARY required");

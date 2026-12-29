@@ -14,6 +14,7 @@ assert.equal(layout.title, 'Mate');
 assert.equal(nodes.get('tabs')?.content?.mod, 'tabs');
 assert.equal(nodes.get('panel')?.type, 'column');
 assert.equal(nodes.get('panel')?.hidden, true);
+assert.equal(nodes.get('preview-action')?.content?.mod, 'mate-preview');
 assert.equal(nodes.get('panel-body')?.type, 'stack');
 assert.deepEqual(nodes.get('panel-body')?.children.map((node) => node.id), ['files', 'changes']);
 assert.equal(nodes.get('files')?.content?.mod, 'files');

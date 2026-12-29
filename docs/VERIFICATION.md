@@ -24,3 +24,10 @@ El proyecto [Tierra–Luna](../examples/tierra-luna/README.md) se creó como fix
 La primera prueba en la UI descubrió un fallo de Mate: el botón Files usaba `panel` y `panel-body`, ausentes del layout inicial. Se añadieron esos nodos según la estructura de la app Herdr 0.1.21 y una comprobación estructural en `scripts/verify-layout.mjs`. Con la copia local actualizada, Files listó los cinco archivos y abrió `app.js` en vista previa. `herdr-app status` no reportó errores. Tras cerrar la ventana, `hc ls --json` mantuvo `t3` vivo en `D:\proyectos\mate\examples\tierra-luna`; al reabrir Herdr volvieron el espacio, la terminal y Files. [Captura revisada](../screenshots/mate-tierra-luna-windows.png).
 
 La escena HTML no se pudo inspeccionar en el navegador automatizado: su política bloqueó abrir `file://` y prohibió rutas indirectas para lograr la misma vista. El proyecto queda listo para que una persona abra `index.html` en su navegador y confirme el aspecto visual. La prueba de Mate y la prueba lógica de los controles sí están completas.
+
+## Acción de navegador de M1
+
+- `powershell -NoProfile -File scripts/test-open-preview.ps1`: validó un `index.html` normal y rechazó su ausencia y un directorio homónimo. La cuenta de Windows no permite crear un enlace simbólico de archivo para probar también ese rechazo.
+- `powershell -NoProfile -File scripts/test-install-mate.ps1`, `npm test`, `npm run build` y `herdr-app check mods/mate-preview` pasaron.
+- Se instaló la versión nueva del layout local únicamente después de comparar su hash con la copia del repositorio; no había un mod Mate existente que sobrescribir. `herdr-app check` sobre el mod instalado pasó y `herdr-app status` mostró layout `mate` sin errores.
+- Se observó en la ventana Herdr el botón **Abrir index.html en navegador** sobre Files del proyecto Tierra–Luna. La apertura efectiva y el renderizado de la página en el navegador predeterminado quedan pendientes de un clic manual, por la restricción de la automatización para `file://`.

@@ -1,6 +1,6 @@
 # Mate 🧉
 
-Mate es, por ahora, un **layout liviano para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate aporta `layouts/mate.json` y una instalación que no pisa configuraciones existentes. Este es el primer paquete que otra persona puede probar.
+Mate es, por ahora, un **layout liviano para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate aporta `layouts/mate.json`, un pequeño mod de vista previa para Windows y una instalación que no pisa configuraciones existentes. Este es el primer paquete que otra persona puede probar.
 
 ## Probar Mate en Windows
 
@@ -16,6 +16,8 @@ El recorrido completo, con alternativa manual y límites de la prueba, está en 
 M0 se verificó localmente en Windows x64 con Herdr App 0.1.21 y `hc` 0.1.23: el layout cargó sin errores, abrió PowerShell en este proyecto y recuperó la terminal tras cerrar y reabrir la ventana. [Evidencia y límites](docs/VERIFICATION.md) · [Captura](screenshots/mate-m0-windows.png).
 
 Para una prueba con archivos reales, usá el [proyecto Tierra–Luna](examples/tierra-luna/README.md). Al probarlo detectamos y corregimos que el botón Files necesitaba los bloques de panel en el layout Mate. [Captura de Mate con el proyecto abierto](screenshots/mate-tierra-luna-windows.png).
+
+En Windows, abrí el panel Files del espacio Tierra–Luna y pulsá **Abrir index.html en navegador** para usar el navegador predeterminado. Esta acción está implementada y validada con pruebas de archivo; falta confirmar el clic manual en la ventana.
 
 El [roadmap](ROADMAP.md) separa lo que Herdr ya ofrece de las mejoras propias que queremos construir en M1. El [ADR 001](docs/adr/001-herdr-foundation.md) registra el reinicio y el [ADR 002](docs/adr/002-mate-layout-package.md) el formato de este primer paquete. Mate es independiente de Herdr y no redistribuye sus binarios.
 

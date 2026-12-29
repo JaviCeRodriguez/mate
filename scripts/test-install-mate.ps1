@@ -12,6 +12,11 @@ $installed = Join-Path $config 'layouts/mate.json'
 if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) { throw 'Falta el layout instalado.' }
 $original = Get-Content -LiteralPath $installed -Raw
 if ($original -notmatch '"title": "Mate"') { throw 'No se instaló el layout Mate.' }
+foreach ($name in @('mod.json', 'main.js', 'open.ps1')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $config "mods/mate-preview/$name") -PathType Leaf)) {
+        throw "Falta el archivo $name del mod."
+    }
+}
 
 Set-Content -LiteralPath $installed -Value 'configuración del usuario'
 $failed = $false

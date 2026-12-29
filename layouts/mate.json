@@ -48,6 +48,7 @@
               "min": 280,
               "max": 800,
               "children": [
+                { "id": "preview-action", "type": "block", "size": { "px": 36 }, "content": { "mod": "mate-preview" } },
                 {
                   "id": "panel-body",
                   "type": "stack",

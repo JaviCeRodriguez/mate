@@ -10,6 +10,6 @@ Observado con Herdr App 0.1.21 y el layout Mate, 29 de diciembre de 2026. Son ca
 | Terminal contextual | La terminal ya vive dentro de la ventana. `pane.split:right` abrió `t2` en el mismo directorio que `t1`; `keys.json` vincula `Ctrl+Shift+O` a esa acción. | Falta prueba manual del atajo y evaluación de UX. |
 | Explorador y edición | Files listó los cinco archivos de Tierra–Luna y abrió `app.js` en vista previa. El mod crea `EditorState` con `readonly: true`. | Implementar edición propia con límites y guardado seguro. |
 | Contribuciones Git | El layout Mate no tiene grafo de commits. | Diseñar un DAG de solo lectura y verificarlo contra Git antes de dibujarlo. |
-| Vista previa HTML | Files muestra código, no una página interactiva. Los mods de Herdr 0.1.21 no pueden crear un WebView. | Primero una acción explícita para abrir en el navegador del sistema; para incrustarlo, evaluar componente nativo o proceso externo con límites claros. |
+| Vista previa HTML | Files muestra código, no una página interactiva. Los mods de Herdr 0.1.21 no pueden crear un WebView. Mate ya muestra una acción para abrir el `index.html` del espacio local en el navegador predeterminado de Windows. | Mod e instalador comprobados; falta el clic manual y la confirmación visual del navegador. Para incrustarlo, evaluar componente nativo o proceso externo con límites claros. |
 
 La [receta Herdr T3 de JinJieBeWater](https://github.com/JinJieBeWater/herdr-t3/blob/main/RECIPE.md) sirve como referencia de navegación y atención; Mate no la instala ni depende de ella.

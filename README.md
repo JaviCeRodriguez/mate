@@ -1,6 +1,6 @@
 # Mate 🧉
 
-Mate es, por ahora, un **layout liviano para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate aporta `layouts/mate.json`, un pequeño mod de vista previa para Windows y una instalación que no pisa configuraciones existentes. Este es el primer paquete que otra persona puede probar.
+Mate es un **layout y un conjunto pequeño de mods para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate agrega navegación por archivos, historial Git de solo lectura, apertura de HTML en Windows y cuatro temas. La instalación no pisa configuraciones existentes.
 
 ## Probar Mate en Windows
 
@@ -19,8 +19,10 @@ Para una prueba con archivos reales, usá el [proyecto Tierra–Luna](examples/t
 
 En Windows, abrí el panel Files del espacio Tierra–Luna y pulsá **Abrir index.html en navegador** para usar el navegador predeterminado. Esta acción está implementada y validada con pruebas de archivo; falta confirmar el clic manual en la ventana.
 
+En el mismo panel, **Historial** muestra el grafo de commits del repositorio abierto. Elegí un commit para ver autor, fecha y descripción; si figura en una referencia remota, aparece el enlace al commit. En **Settings → Look → Theme** podés elegir Mate o Albiceleste, claro u oscuro. [Sistema de diseño](docs/DESIGN_SYSTEM.md).
+
 El [roadmap](ROADMAP.md) separa lo que Herdr ya ofrece de las mejoras propias que queremos construir en M1. El [ADR 001](docs/adr/001-herdr-foundation.md) registra el reinicio y el [ADR 002](docs/adr/002-mate-layout-package.md) el formato de este primer paquete. Mate es independiente de Herdr y no redistribuye sus binarios.
 
 ## Desarrollo
 
-La landing estática usa Node.js 22+ sin dependencias: `npm run build` y `npm test`. En Windows, `./scripts/test-install-mate.ps1` prueba que la instalación copia el layout y no sobrescribe uno existente. Ninguna de estas pruebas inicia agentes ni inferencia.
+La landing estática usa Node.js 22+ sin dependencias: `npm run build` y `npm test`. En Windows, `./scripts/test-install-mate.ps1` prueba que la instalación copia layout, mods y temas sin sobrescribir destinos existentes. Ninguna de estas pruebas inicia agentes ni inferencia.

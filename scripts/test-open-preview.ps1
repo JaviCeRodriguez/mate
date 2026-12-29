@@ -19,5 +19,11 @@ try {
     if ($LASTEXITCODE -eq 0) { throw 'Aceptó un directorio como index.html.' }
     Write-Output 'Apertura HTML: archivo normal aceptado; ausente y directorio rechazados.'
 } finally {
-    Remove-Item -LiteralPath $root -Recurse -Force
+    $resolved = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $root).ProviderPath)
+    $tempRoot = [System.IO.Path]::GetFullPath($env:TEMP).TrimEnd('\', '/')
+    if (-not [string]::Equals([System.IO.Path]::GetDirectoryName($resolved), $tempRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not [System.IO.Path]::GetFileName($resolved).StartsWith('mate-preview-')) {
+        throw 'La carpeta temporal quedó fuera de la ubicación esperada.'
+    }
+    Remove-Item -LiteralPath $resolved -Recurse -Force
 }

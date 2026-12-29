@@ -31,3 +31,11 @@ La escena HTML no se pudo inspeccionar en el navegador automatizado: su polític
 - `powershell -NoProfile -File scripts/test-install-mate.ps1`, `npm test`, `npm run build` y `herdr-app check mods/mate-preview` pasaron.
 - Se instaló la versión nueva del layout local únicamente después de comparar su hash con la copia del repositorio; no había un mod Mate existente que sobrescribir. `herdr-app check` sobre el mod instalado pasó y `herdr-app status` mostró layout `mate` sin errores.
 - Se observó en la ventana Herdr el botón **Abrir index.html en navegador** sobre Files del proyecto Tierra–Luna. La apertura efectiva y el renderizado de la página en el navegador predeterminado quedan pendientes de un clic manual, por la restricción de la automatización para `file://`.
+
+## Historial Git y temas de M1
+
+- La [galería de Herdr](https://herdr.dev/gallery/) y el código de [Git Graph](https://github.com/rabeeh-ta/herdr-git-graph) se revisaron antes de adaptar su cálculo de carriles. El paquete Mate incluye su licencia MIT y no instala las acciones de escritura del mod original.
+- `node scripts/test-history.mjs` creó un repositorio descartable con rama y merge; verificó padres, carriles, autor, asunto y construcción de URL. `herdr-app check mods/mate-history` pasó.
+- En Herdr sobre el proyecto Tierra–Luna se abrió **Historial**. Como esa carpeta está dentro del repositorio Mate, la vista mostró commits, carriles, una bifurcación y el detalle de un commit seleccionado. `herdr-app status` no informó errores. La URL de un commit local sin publicar se retiró después de esta prueba: ahora el enlace se ofrece solo si una referencia remota local contiene el commit.
+- `node scripts/test-themes.mjs` validó los cuatro JSON y contraste mínimo de 4,5:1 para los roles de texto probados. En Settings → Look aparecieron Mate y Albiceleste en las secciones clara y oscura. Se inspeccionaron las cuatro variantes en la ventana. La apariencia se devolvió a **System** y la configuración no conservó una selección manual de tema.
+- `npm test` y `powershell -NoProfile -File scripts/test-install-mate.ps1` pasaron con layout, dos mods y cuatro temas. El instalador rechazó la sobrescritura de un layout o un tema existente antes de escribir.

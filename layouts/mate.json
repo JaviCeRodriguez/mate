@@ -2,7 +2,7 @@
   "id": "root",
   "title": "Mate",
   "type": "row",
-  "colors": { "accent": "#287b5c" },
+  "theme": { "light": "mate-claro", "dark": "mate-oscuro" },
   "divider": { "width": 1, "color": "border" },
   "children": [
     {
@@ -48,14 +48,15 @@
               "min": 280,
               "max": 800,
               "children": [
-                { "id": "preview-action", "type": "block", "size": { "px": 36 }, "content": { "mod": "mate-preview" } },
+                { "id": "preview-action", "type": "block", "size": { "px": 72 }, "content": { "mod": "mate-preview" } },
                 {
                   "id": "panel-body",
                   "type": "stack",
                   "active": "files",
                   "children": [
                     { "id": "files", "type": "block", "content": { "mod": "files" } },
-                    { "id": "changes", "type": "block", "content": { "mod": "changes" } }
+                    { "id": "changes", "type": "block", "content": { "mod": "changes" } },
+                    { "id": "history", "type": "block", "content": { "mod": "mate-history" } }
                   ]
                 }
               ]

@@ -1,5 +1,6 @@
 import { View, div } from "gpui-kit";
-import { spaces, window, appHome, exec, notify, theme, checking } from "herdr";
+import { v_flex, h_flex } from "gpui-base";
+import { spaces, window, appHome, exec, notify, theme, checking, run } from "herdr";
 
 export default class MatePreview extends View {
   init() { this.busy = false; }
@@ -8,12 +9,17 @@ export default class MatePreview extends View {
     const space = spaces().find((item) => item.active);
     const available = window()?.platform === "windows" && space?.machine == null && Boolean(space?.folder);
     const t = theme();
-    return div().id("mate-preview").h(36).px(10).flex().items_center().border_b(1).border_color(t.border)
-      .child(div().id("mate-preview-open").px(8).py(4).rounded(5).text_size(12)
+    const nav = (id, label) => div().id(`mate-nav-${id}`).px(8).py(4).rounded(5).text_size(12)
+      .text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click(() => run("layout.select", { stack: "panel-body", child: id })).child(label);
+    return v_flex().id("mate-preview").h(72).border_b(1).border_color(t.border)
+      .child(h_flex().h(36).px(10).items_center().gap(4).border_b(1).border_color(t.border)
+        .child(nav("files", "Archivos")).child(nav("changes", "Cambios")).child(nav("history", "Historial")))
+      .child(h_flex().h(36).px(10).items_center().child(div().id("mate-preview-open").px(8).py(4).rounded(5).text_size(12)
         .text_color(available ? t.foreground : t.dim)
         .when(available && !this.busy, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
           .on_click((_event, cx) => this.open(space.folder, cx)))
-        .child(this.busy ? "Abriendo…" : "Abrir index.html en navegador"));
+        .child(this.busy ? "Abriendo…" : "Abrir index.html en navegador")));
   }
 
   open(root, cx) {

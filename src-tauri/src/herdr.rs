@@ -430,9 +430,9 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
         match started {
             Ok(value) => value,
             Err(error) => {
-                // The request may have reached core before the connection was
-                // lost. The deterministic Mate name allows a bounded cleanup.
-                let _ = kill_terminal(config, &name);
+                // The reply may have been lost after core accepted the run.
+                // Never kill by a reused name: another Mate window may own it.
+                // The next explicit Start can reconcile the workspace label.
                 return Err(error);
             }
         }
@@ -440,7 +440,6 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
     let address = match run["address"].as_str() {
         Some(address) => address.to_string(),
         None => {
-            let _ = kill_terminal(config, &name);
             return Err("hc omitted terminal address".into());
         }
     };
@@ -518,10 +517,16 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
             }
         }
     })();
-    // This first opt-in path preserves existing explicit Stop semantics. A later
-    // lifecycle gate separates window detach from terminal kill.
     if detached {
         emit("status", vec![], "Detached; terminal remains in herdr-core");
+        return outcome;
+    }
+    if preserve_reused_terminal(reused, &outcome) {
+        emit(
+            "status",
+            vec![],
+            "herdr-core connection failed; existing terminal remains available for explicit reattachment",
+        );
         return outcome;
     }
     let stopped = kill_terminal(config, &address);
@@ -537,9 +542,21 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
     outcome.and(stopped)
 }
 
+fn preserve_reused_terminal(reused: bool, outcome: &Result<(), String>) -> bool {
+    reused && outcome.is_err()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attach_failure_keeps_existing_terminal_for_explicit_retry() {
+        let failed: Result<(), String> = Err("hc connection closed".into());
+        assert!(preserve_reused_terminal(true, &failed));
+        assert!(!preserve_reused_terminal(false, &failed));
+        assert!(!preserve_reused_terminal(true, &Ok(())));
+    }
 
     #[test]
     fn hello_rejects_missing_capabilities_and_version() {

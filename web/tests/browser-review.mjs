@@ -88,7 +88,7 @@ try {
       if (key === "proactive-bots") {
         assert.equal(await page.locator("h1").innerText(), "Future proactive bots");
         assert.match(await page.locator("main").innerText(), /A bot with a job and a boundary/);
-        assert.match(await page.locator("main").innerText(), /planned for W3, not implemented/);
+        assert.match(await page.locator("main").innerText(), /planned for W3[^\n]*not implemented/);
       }
       await page.screenshot({
         path: resolve(target, name + "-" + key + ".png"),

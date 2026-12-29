@@ -18,7 +18,7 @@ Milestones are dependency gates, not dates. Reviewed 2026-12-29. `[x]` means imp
 ## R1 — `hc` integration and default migration, gated
 
 - [x] Record official `hc` 0.1.23 manifest and target hashes in [spike record](docs/HERDR-SPIKE.md), without executing the installer.
-- [x] Verify the Windows x64 archive hash and pin its executable digest; inspect included LICENSE/NOTICE files without bundling. Formal redistribution and other-platform review remain open. No install script execution or automatic updates.
+- [x] Verify Windows x64, Linux x64 and macOS ARM/Intel archive hashes, pin their extracted executable digests and inspect included LICENSE/NOTICE files without bundling. Windows live protocol passed; formal redistribution and other-platform live review remain open. No install script execution or automatic updates.
 - [x] Negotiate pinned local `hc connect` generation/version/methods/framed mode. Isolated Windows no-agent tests passed attach, input, resize, detach, reattach and kill.
 - [ ] Finish event and lifecycle recovery. Windows `hc` 0.1.23 now has a bounded event subscription, a fresh snapshot on reconnect, missed-snapshot and stale-sequence unit tests, plus a live no-agent ordering/reconnect test. Core crash, end-to-end window recovery, mock failures/cancellation at every launch boundary, and observer/credit stress remain open.
 - [x] Feature-flag a Windows x64 terminal by explicit path and SHA-256; prelaunch failure falls back to native PTY. Window close detaches and explicit Stop kills; `keep:false` prevents automatic resume instructions.

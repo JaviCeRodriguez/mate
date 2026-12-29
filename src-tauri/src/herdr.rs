@@ -29,8 +29,17 @@ const INITIAL_STREAM_CREDIT: usize = 256 * 1024;
 const MAX_INPUT_QUEUE: usize = 512 * 1024;
 const MAX_QUEUED_EVENTS: usize = 1024 * 1024;
 #[cfg(windows)]
-const WINDOWS_BINARY_SHA256: &str =
+const PINNED_BINARY_SHA256: &str =
     "8694237ae5e205e4c625aa1dbb8d3eb232f4d14e8b718ef7015f276c53d0a50a";
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const PINNED_BINARY_SHA256: &str =
+    "10efdba04b80f46be9c13a68fc28f9293084456f778f60c49f1ed0e4e6eedbee";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PINNED_BINARY_SHA256: &str =
+    "afd6f11c0ba7cc84ed69b5dd4eced3d997d72e8db2ed527b8bacc1fa5064f66d";
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const PINNED_BINARY_SHA256: &str =
+    "0827660faee1324331b96013bdf6f9aed57b5e802fd9d344ab5933c9230c0f2a";
 
 pub struct Config {
     pub binary: PathBuf,
@@ -40,7 +49,7 @@ pub struct Config {
 }
 
 /// The preview is enabled only by an explicit path and expected executable
-/// digest. A future packaged release must pin its own per-platform digests.
+/// digest, checked against the pinned digest for each supported target.
 pub fn selected_binary() -> Result<Option<PathBuf>, String> {
     let Some(path) = std::env::var_os("MATE_HC_BINARY") else {
         return Ok(None);
@@ -71,9 +80,21 @@ pub fn selected_binary() -> Result<Option<PathBuf>, String> {
     if actual != expected.to_ascii_lowercase() {
         return Err("herdr-core binary hash mismatch".into());
     }
-    #[cfg(windows)]
-    if actual != WINDOWS_BINARY_SHA256 {
-        return Err("herdr-core binary differs from pinned Windows 0.1.23 build".into());
+    #[cfg(not(any(
+        windows,
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64")
+    )))]
+    return Err("No pinned herdr-core binary for this platform".into());
+    #[cfg(any(
+        windows,
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64")
+    ))]
+    if actual != PINNED_BINARY_SHA256 {
+        return Err("herdr-core binary differs from pinned 0.1.23 build".into());
     }
     let output = Command::new(&path)
         .arg("--version")

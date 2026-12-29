@@ -1,4 +1,16 @@
-# Performance targets (not measured yet)
+# Performance targets and measurements
+
+## Isolated herdr-core sample — Windows x64, 2026-12-29
+
+Five fresh `HC_SESSION` instances per case with pinned `hc 0.1.23`, a verified Windows executable SHA-256, telemetry disabled and no authenticated agent. Host: Windows 11 Pro build 26300, AMD Ryzen 7 5700G. `scripts/bench-herdr.ps1 -Executable <verified exe>` launches 0, 1 or 4 idle disposable `cmd.exe` terminals, samples the core process tree after 500 ms, measures CPU over one second and stops only the isolated session. State/output is kept under ignored `src-tauri/target` for local inspection. OS file caches were not cleared. Medians:
+
+| Terminals | Core start (ms) | All terminals launched (ms) | Processes | Private memory sum (MiB) | Working set sum (MiB) | Idle CPU (ms/s) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 75.1 | 75.1 | 1 | 1.68 | 10.01 | 0.0 |
+| 1 | 75.4 | 134.5 | 4 | 14.93 | 40.39 | 0.0 |
+| 4 | 76.3 | 250.9 | 10 | 48.67 | 96.71 | 15.6 |
+
+These are `hc` plus shell/ConPTY descendants only, not Mate/WebView or Claude. Windows working-set sum can double-count shared pages and is not a cross-platform RSS comparison. Launch time ends at CLI acknowledgement, not terminal paint. The one-second CPU sample is coarse. This does not close the runtime performance gate: measure Mate's native PTY and `hc` with the same terminal workload and full process tree, input p95, active CPU, cancellation/re-attach and other supported OS targets before switching the default.
 
 Measure release builds with typical laptop configurations on Windows, macOS arm64/x86_64 and Linux. Record version, hardware, OS, workspace size and process RSS separately (core, native webview, provider process), five cold starts and at least 30 interactions. Targets: median cold start < 1.5 s; idle app total RSS < 150 MiB without providers; p95 editor input latency < 16 ms; first level list < 200 ms for 1,000 entries; 2 MiB file open < 500 ms; 10,000-entry tree remains lazy and responsive. Do not claim perf gains until repeatable baseline exists. Include p95 and variance, not only minimum.
 

@@ -36,6 +36,12 @@ jobs:
       - name: Pinned herdr-core live protocol (disposable shells only)
         shell: pwsh
         run: ./scripts/test-herdr-live.ps1
+      - name: Isolated herdr-core crash and no-relaunch probe
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $binary = Join-Path $env:RUNNER_TEMP 'mate-hc-live-windows-x86_64/extracted/herdr-core.exe'
+          ./scripts/test-herdr-core-crash.ps1 -Executable $binary
       - name: Build native app without bundle
         if: runner.os != 'Linux'
         run: npm run tauri build -- --no-bundle

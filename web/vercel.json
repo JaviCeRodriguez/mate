@@ -1,8 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "npm run build && npm test",
-  "installCommand": "npm install --ignore-scripts --no-audit --no-fund",
-  "outputDirectory": "dist",
-  "trailingSlash": true
-}

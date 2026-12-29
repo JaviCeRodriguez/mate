@@ -3,7 +3,9 @@
 
 use crate::{
     provider::Control,
-    runtime::{parse_reply, supports_generation_one, FrameBuffer},
+    runtime::{
+        parse_reply, supports_generation_one, EventTracker, FrameBuffer, RuntimeTerminalState,
+    },
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -25,6 +27,7 @@ const VERSION: &str = "hc 0.1.23";
 const MAX_LINE: usize = 1024 * 1024;
 const INITIAL_STREAM_CREDIT: usize = 256 * 1024;
 const MAX_INPUT_QUEUE: usize = 512 * 1024;
+const MAX_QUEUED_EVENTS: usize = 1024 * 1024;
 #[cfg(windows)]
 const WINDOWS_BINARY_SHA256: &str =
     "8694237ae5e205e4c625aa1dbb8d3eb232f4d14e8b718ef7015f276c53d0a50a";
@@ -88,6 +91,9 @@ struct Wire {
     chunks: Receiver<Vec<u8>>,
     plain: Vec<u8>,
     frames: FrameBuffer,
+    event_channel: Option<u32>,
+    events: VecDeque<(u32, u8, Vec<u8>)>,
+    event_bytes: usize,
 }
 
 struct InputWindow {
@@ -165,6 +171,9 @@ impl Wire {
             chunks,
             plain: Vec::new(),
             frames: FrameBuffer::default(),
+            event_channel: None,
+            events: VecDeque::new(),
+            event_bytes: 0,
         })
     }
 
@@ -232,6 +241,18 @@ impl Wire {
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> Result<Option<(u32, u8, Vec<u8>)>, String> {
+        if let Some(event) = self.events.pop_front() {
+            self.event_bytes -= event.2.len();
+            return Ok(Some(event));
+        }
+        self.next_raw_frame(deadline, cancel)
+    }
+
+    fn next_raw_frame(
+        &mut self,
+        deadline: Instant,
+        cancel: &AtomicBool,
+    ) -> Result<Option<(u32, u8, Vec<u8>)>, String> {
         if let Some(frame) = self.frames.next().map_err(|_| "Invalid hc frame")? {
             return Ok(Some(frame));
         }
@@ -252,8 +273,16 @@ impl Wire {
         self.frame(0, 0, request.to_string().as_bytes())?;
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
-            if let Some((channel, kind, payload)) = self.next_frame(deadline, cancel)? {
+            if let Some((channel, kind, payload)) = self.next_raw_frame(deadline, cancel)? {
                 if channel != 0 || kind != 0 {
+                    if self.event_channel == Some(channel) && kind == 0 {
+                        self.event_bytes = self.event_bytes.saturating_add(payload.len());
+                        if self.event_bytes > MAX_QUEUED_EVENTS {
+                            return Err("hc event backlog exceeded limit".into());
+                        }
+                        self.events.push_back((channel, kind, payload));
+                        continue;
+                    }
                     return Err("Unexpected hc stream frame during request".into());
                 }
                 let message: Value =
@@ -275,6 +304,63 @@ impl Drop for Wire {
     }
 }
 
+struct EventObserver {
+    wire: Wire,
+    channel: u32,
+    tracker: EventTracker,
+}
+
+impl EventObserver {
+    fn connect(config: &Config, label: &str, cancel: &AtomicBool) -> Result<(Self, Value), String> {
+        let mut wire = Wire::connect(config)?;
+        let hello = wire.plain_call(1, "hello", json!({"generation":1,"framed":true}), cancel)?;
+        check_hello(&hello)?;
+        let snapshot = wire.framed_call(
+            2,
+            "events.subscribe",
+            json!({"labels":{"mate_workspace":label}}),
+            cancel,
+        )?;
+        let channel = snapshot["channel"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| *n != 0)
+            .ok_or("hc event subscription omitted channel")?;
+        let tracker =
+            EventTracker::from_snapshot(&snapshot).map_err(|_| "Invalid hc event snapshot")?;
+        Ok((
+            Self {
+                wire,
+                channel,
+                tracker,
+            },
+            snapshot,
+        ))
+    }
+
+    fn terminal_state(&self, address: &str) -> Option<RuntimeTerminalState> {
+        self.tracker.terminal_state(address)
+    }
+
+    fn poll(&mut self, cancel: &AtomicBool) -> Result<bool, String> {
+        let Some((channel, kind, payload)) = self
+            .wire
+            .next_frame(Instant::now() + Duration::from_millis(5), cancel)?
+        else {
+            return Ok(false);
+        };
+        if channel != self.channel || kind != 0 {
+            return Err("Unexpected hc event frame".into());
+        }
+        self.tracker
+            .push(&payload)
+            .map_err(|_| "Invalid hc event notification")?;
+        self.wire
+            .frame(channel, 1, &(payload.len() as u32).to_le_bytes())?;
+        Ok(true)
+    }
+}
+
 fn check_hello(result: &Value) -> Result<(), String> {
     let methods = result["methods"]
         .as_array()
@@ -284,6 +370,7 @@ fn check_hello(result: &Value) -> Result<(), String> {
         "terminal.list",
         "terminal.attach",
         "terminal.kill",
+        "events.subscribe",
     ] {
         if !methods.iter().any(|m| m.as_str() == Some(required)) {
             return Err(format!("hc lacks {required}"));
@@ -318,6 +405,15 @@ fn workspace_label(root: &Path) -> String {
         .take(12)
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+fn runtime_state_text(state: Option<RuntimeTerminalState>) -> &'static str {
+    match state {
+        Some(RuntimeTerminalState::Live) => "herdr-core terminal live",
+        Some(RuntimeTerminalState::Lost) => "herdr-core terminal process lost",
+        Some(RuntimeTerminalState::Finished) => "herdr-core terminal finished",
+        None => "herdr-core terminal state unknown",
+    }
 }
 
 fn matching_live_terminal<'a>(
@@ -408,12 +504,7 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
     check_hello(&hello)?;
     let label = workspace_label(root);
     let name = format!("mate-{label}");
-    let list = wire.framed_call(
-        2,
-        "terminal.list",
-        json!({"labels":{"mate_workspace":label}}),
-        cancel,
-    )?;
+    let (observer, list) = EventObserver::connect(config, &label, cancel)?;
     let existing = matching_live_terminal(&list, root, program)?;
     let reused = existing.is_some();
     let run = if let Some(existing) = existing {
@@ -444,6 +535,7 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
         }
     };
     let mut detached = false;
+    let mut observer = Some(observer);
     let outcome = (|| -> Result<(), String> {
         let attached = wire.framed_call(
             4,
@@ -468,6 +560,8 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
         wire.frame(channel, 4, &[1])?; // FOCUS: viewer gained focus.
         let started = Instant::now();
         let mut input_window = InputWindow::new();
+        let mut observed_state = observer.as_ref().and_then(|o| o.terminal_state(&address));
+        let mut observer_retry = Instant::now();
         loop {
             if cancel.load(Ordering::Acquire)
                 || started.elapsed() > Duration::from_secs(60 * 60 * 8)
@@ -498,6 +592,38 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
             if detached {
                 break Ok(());
             }
+            if observer.is_none() && Instant::now() >= observer_retry {
+                match EventObserver::connect(config, &label, cancel) {
+                    Ok((reconnected, _)) => {
+                        observed_state = reconnected.terminal_state(&address);
+                        emit("status", vec![], runtime_state_text(observed_state));
+                        observer = Some(reconnected);
+                    }
+                    Err(_) => observer_retry = Instant::now() + Duration::from_secs(2),
+                }
+            }
+            if let Some(events) = observer.as_mut() {
+                match events.poll(cancel) {
+                    Ok(true) => {
+                        let state = events.terminal_state(&address);
+                        if state != observed_state {
+                            observed_state = state;
+                            emit("status", vec![], runtime_state_text(state));
+                        }
+                    }
+                    Ok(false) => {}
+                    Err(_) => {
+                        observer = None;
+                        observed_state = None;
+                        observer_retry = Instant::now() + Duration::from_secs(2);
+                        emit(
+                            "status",
+                            vec![],
+                            "herdr-core event stream interrupted; terminal state unknown",
+                        );
+                    }
+                }
+            }
             while let Some(data) = input_window.ready() {
                 wire.frame(channel, 0, &data)?;
             }
@@ -521,11 +647,11 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
         emit("status", vec![], "Detached; terminal remains in herdr-core");
         return outcome;
     }
-    if preserve_reused_terminal(reused, &outcome) {
+    if preserve_terminal_after_transport_error(&outcome, cancel.load(Ordering::Acquire)) {
         emit(
             "status",
             vec![],
-            "herdr-core connection failed; existing terminal remains available for explicit reattachment",
+            "herdr-core connection failed; terminal remains available for explicit reattachment",
         );
         return outcome;
     }
@@ -542,8 +668,8 @@ pub fn run_program<F: FnMut(&str, Vec<u8>, &str)>(
     outcome.and(stopped)
 }
 
-fn preserve_reused_terminal(reused: bool, outcome: &Result<(), String>) -> bool {
-    reused && outcome.is_err()
+fn preserve_terminal_after_transport_error(outcome: &Result<(), String>, cancelled: bool) -> bool {
+    outcome.is_err() && !cancelled
 }
 
 #[cfg(test)]
@@ -551,16 +677,93 @@ mod tests {
     use super::*;
 
     #[test]
-    fn attach_failure_keeps_existing_terminal_for_explicit_retry() {
+    #[ignore = "Requires pinned hc binary; tests isolated no-agent event order and reconnect"]
+    fn isolated_event_order_and_reconnect() {
+        let binary = selected_binary().unwrap().expect("MATE_HC_BINARY required");
+        let scratch = tempfile::tempdir().unwrap();
+        let config = Config {
+            binary,
+            state_home: scratch.path().join("state"),
+            config_home: scratch.path().join("config"),
+            session: format!("mate-events-{}", std::process::id()),
+        };
+        let cancel = AtomicBool::new(false);
+        let result = (|| -> Result<(), String> {
+            let mut wire = Wire::connect(&config)?;
+            let hello =
+                wire.plain_call(1, "hello", json!({"generation":1,"framed":true}), &cancel)?;
+            check_hello(&hello)?;
+            let subscription = wire.framed_call(
+                2,
+                "events.subscribe",
+                json!({"labels":{"mate_workspace":"probe"}}),
+                &cancel,
+            )?;
+            let channel = subscription["channel"].as_u64().ok_or("no event channel")? as u32;
+            wire.event_channel = Some(channel);
+            let mut tracker =
+                EventTracker::from_snapshot(&subscription).map_err(|_| "bad snapshot")?;
+            #[cfg(windows)]
+            let program = Path::new("C:\\Windows\\System32\\cmd.exe");
+            #[cfg(not(windows))]
+            let program = Path::new("/bin/sh");
+            let started = wire.framed_call(
+                3,
+                "terminal.run",
+                json!({"argv":[program],"cwd":scratch.path(),"name":"mate-event-probe","keep":false,"wait":false,"no_parent":true,"no_notify":true,"labels":{"mate_workspace":"probe"}}),
+                &cancel,
+            )?;
+            let address = started["address"].as_str().ok_or("no terminal address")?;
+            for _ in 0..10 {
+                if let Some((seen, 0, payload)) =
+                    wire.next_frame(Instant::now() + Duration::from_millis(100), &cancel)?
+                {
+                    if seen == channel {
+                        tracker.push(&payload).map_err(|_| "bad event")?;
+                    }
+                }
+                if tracker.terminal_state(address) == Some(RuntimeTerminalState::Live) {
+                    break;
+                }
+            }
+            if tracker.terminal_state(address) != Some(RuntimeTerminalState::Live) {
+                return Err("created event missing".into());
+            }
+            drop(wire);
+            let (mut reconnected, _) = EventObserver::connect(&config, "probe", &cancel)?;
+            if reconnected.terminal_state(address) != Some(RuntimeTerminalState::Live) {
+                return Err("reconnect snapshot omitted live terminal".into());
+            }
+            kill_terminal(&config, address)?;
+            for _ in 0..20 {
+                reconnected.poll(&cancel)?;
+                if reconnected.terminal_state(address) == Some(RuntimeTerminalState::Finished) {
+                    return Ok(());
+                }
+            }
+            Err("finished event missing".into())
+        })();
+        let _ = kill_terminal(&config, "mate-event-probe");
+        let _ = Command::new(&config.binary)
+            .args(["server", "stop"])
+            .env("HC_SESSION", &config.session)
+            .env("XDG_STATE_HOME", &config.state_home)
+            .env("XDG_CONFIG_HOME", &config.config_home)
+            .output();
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    #[test]
+    fn transport_failure_keeps_terminal_for_explicit_retry() {
         let failed: Result<(), String> = Err("hc connection closed".into());
-        assert!(preserve_reused_terminal(true, &failed));
-        assert!(!preserve_reused_terminal(false, &failed));
-        assert!(!preserve_reused_terminal(true, &Ok(())));
+        assert!(preserve_terminal_after_transport_error(&failed, false));
+        assert!(!preserve_terminal_after_transport_error(&failed, true));
+        assert!(!preserve_terminal_after_transport_error(&Ok(()), false));
     }
 
     #[test]
     fn hello_rejects_missing_capabilities_and_version() {
-        let good = json!({"generation":1,"version":"0.1.23","framed":true,"features":[],"methods":["terminal.run","terminal.list","terminal.attach","terminal.kill"]});
+        let good = json!({"generation":1,"version":"0.1.23","framed":true,"features":[],"methods":["terminal.run","terminal.list","terminal.attach","terminal.kill","events.subscribe"]});
         assert!(check_hello(&good).is_ok());
         let mut missing = good.clone();
         missing["methods"] = json!(["terminal.run"]);

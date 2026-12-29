@@ -1,5 +1,11 @@
 # Verification log
 
+## herdr-core event ordering and recovery increment (2026-12-29)
+
+PR #3 merged at `547e968`; both manually dispatched desktop CI matrices completed successfully on Windows, Linux, macOS ARM and macOS Intel ([adapter run](https://github.com/JaviCeRodriguez/mate/actions/runs/52512813289), [merged-head run](https://github.com/JaviCeRodriguez/mate/actions/runs/52514535912)). These are build/test results for Mate; they did not download or exercise `hc` on the non-Windows runners.
+
+In the new branch based on merged `main`, pinned Windows `hc 0.1.23` exposed a real event-before-`terminal.run`-reply ordering. The bounded wire queue now accepts that ordering. Mate subscribes before terminal launch, tracks only core process lifetime, applies `missed` snapshots and ignores stale events, and re-subscribes for a fresh snapshot after an event-stream failure. A transport failure after creation preserves the terminal for explicit retry unless Stop was requested. Window close now queues detach off the UI thread even when the control queue is full, with a dedicated unit test. `npm run check:desktop` passed (18 frontend, 37 Rust, 6 intentional ignores), Clippy with `-D warnings` passed, and four explicitly invoked isolated no-agent `hc` live tests passed, including event order and reconnect. The Windows Tauri release executable built without a bundle after the window-close change and stayed alive for four seconds in a hidden native smoke; no GUI interaction or provider flow was exercised. Event gap handling is unit-tested, not live fault-injected; core crash, full window recovery and cross-platform live `hc` remain open. Runtime status never authorizes provider action.
+
 ## Opt-in herdr-core adapter (2026-12-29, Windows x64)
 
 An isolated five-trial Windows `hc` process-tree sample is recorded in [PERFORMANCE.md](PERFORMANCE.md): pinned `hc 0.1.23`, zero/one/four disposable shells, private memory and working-set sums, launch acknowledgement and coarse idle CPU. It does not compare the native PTY or full Mate/WebView tree and does not close the runtime performance gate.

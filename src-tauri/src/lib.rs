@@ -24,6 +24,24 @@ mod root_switch_tests {
         assert!(activate_root(&state, PathBuf::from("blocked")).is_err());
         assert!(state.root.lock().unwrap().is_none());
     }
+
+    #[test]
+    fn full_control_queue_still_delivers_window_detach() {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        sender
+            .send(provider::Control::TerminalInput { data: vec![1] })
+            .unwrap();
+        let worker = queue_window_detach(sender);
+        assert!(matches!(
+            receiver.recv_timeout(Duration::from_secs(1)).unwrap(),
+            provider::Control::TerminalInput { .. }
+        ));
+        assert!(matches!(
+            receiver.recv_timeout(Duration::from_secs(1)).unwrap(),
+            provider::Control::TerminalDetach
+        ));
+        worker.join().unwrap();
+    }
 }
 use serde::Serialize;
 use std::{
@@ -561,6 +579,12 @@ fn terminal_detach(state: State<MateState>, run_id: String) -> Result<(), String
     Ok(())
 }
 
+fn queue_window_detach(sender: mpsc::SyncSender<provider::Control>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let _ = sender.send(provider::Control::TerminalDetach);
+    })
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -608,13 +632,7 @@ pub fn run() {
                     if let Ok(active) = stored.lock() {
                         if let Some(run) = active.as_ref() {
                             if run.terminal {
-                                if run
-                                    .sender
-                                    .try_send(provider::Control::TerminalDetach)
-                                    .is_err()
-                                {
-                                    run.cancel.store(true, Ordering::Release);
-                                }
+                                queue_window_detach(run.sender.clone());
                             } else {
                                 run.cancel.store(true, Ordering::Release);
                             }

@@ -20,11 +20,11 @@ Milestones are dependency gates, not dates. Reviewed 2026-12-29. `[x]` means imp
 - [x] Record official `hc` 0.1.23 manifest and target hashes in [spike record](docs/HERDR-SPIKE.md), without executing the installer.
 - [x] Verify the Windows x64 archive hash and pin its executable digest; inspect included LICENSE/NOTICE files without bundling. Formal redistribution and other-platform review remain open. No install script execution or automatic updates.
 - [x] Negotiate pinned local `hc connect` generation/version/methods/framed mode. Isolated Windows no-agent tests passed attach, input, resize, detach, reattach and kill.
-- [ ] Add event subscriptions and missed snapshot recovery; mock failures and cancellation before/after terminal creation; review credit and observer semantics against pinned schema.
+- [ ] Finish event and lifecycle recovery. Windows `hc` 0.1.23 now has a bounded event subscription, a fresh snapshot on reconnect, missed-snapshot and stale-sequence unit tests, plus a live no-agent ordering/reconnect test. Core crash, end-to-end window recovery, mock failures/cancellation at every launch boundary, and observer/credit stress remain open.
 - [x] Feature-flag a Windows x64 terminal by explicit path and SHA-256; prelaunch failure falls back to native PTY. Window close detaches and explicit Stop kills; `keep:false` prevents automatic resume instructions.
 - [ ] Verify native GUI, process crash, app/OS restart and multiple terminals/sessions; test macOS arm64/x86_64 and Linux. Provider resume must be explicit; no silent turn replay.
 - [ ] Compare private memory and aggregate RSS, startup, CPU and input latency for one/several terminals against R0. Confirm local IPC permissions, stored output and telemetry opt-in-only policy. Record any blocking regression with a reproducible test.
-- [ ] Make verified `hc` the default terminal/execution/coordination runtime, migrate Claude and general terminal sessions, then remove equivalent duplicate native lifetime code. Keep Codex app-server as a complementary structured conversation/approval adapter. If `hc` fails a critical gate, retain the affected path and document why.
+- [ ] Make verified `hc` the default terminal/execution/coordination runtime, migrate Claude and general terminal sessions, then remove equivalent duplicate native lifetime code. Keep Codex app-server as a complementary structured conversation/approval adapter. Compare alternatives on the same gates; if another runtime performs better for a required path, record the evidence in ADR-012 and use it.
 
 ## R2 — Session and provider evolution
 
@@ -47,7 +47,7 @@ Milestones are dependency gates, not dates. Reviewed 2026-12-29. `[x]` means imp
 - [ ] Local usage dashboard by provider/agent/project/session, today/yesterday/7/30 days in the chosen timezone. Label official tokens, subscription limits, estimates and unavailable data separately. No invented subscription cost or credential inspection.
 - [ ] Opt-in bot roles and schedules/events with next run, history, budget, read-only default, minimum scopes, isolated worktree, audit log, pause/kill and human review before side effects. No unauthorized external actions or default telemetry.
 
-## W4 — Remote companion and visual workspaces (later)
+## W4 — Remote companion and visual workspaces (after alpha/beta)
 
 - [ ] Research direct SSH/VPN/Tailscale or authenticated encrypted channel, pairing/revocation and approvals. Begin Mate Android/iOS companion read-only; messages only after explicit consent. Never expose public local IPC. Test Herdr mobile only for compatible terminal streams, not Mate structured chat.
 - [ ] Discover visual work views inspired by Javier's workflow. “Inquway” reference is unconfirmed; do not import private code or employment data.

@@ -2,9 +2,12 @@
 //! Codex app-server remains a separate structured conversation path.
 
 use serde::Deserialize;
+use serde_json::Value;
+use std::collections::HashMap;
 
 const MAX_PLAIN_MESSAGE: usize = 1024 * 1024;
 const MAX_FRAME_PAYLOAD: usize = 16 * 1024 * 1024;
+const MAX_EVENT_LINE: usize = 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RuntimeError {
@@ -44,6 +47,149 @@ pub fn parse_reply(line: &[u8], expected_id: u64) -> Result<serde_json::Value, R
 /// are negotiated. A missing or changed generation is unsupported.
 pub fn supports_generation_one(hello: &serde_json::Value) -> bool {
     hello.get("generation").and_then(|v| v.as_u64()) == Some(1)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuntimeTerminalState {
+    Live,
+    Lost,
+    Finished,
+}
+
+/// Only process lifetime is reconciled here. OSC status is deliberately not
+/// interpreted as agent identity, permission or approval state.
+pub struct EventTracker {
+    seq: u64,
+    terminals: HashMap<String, RuntimeTerminalState>,
+    pending: Vec<u8>,
+}
+
+impl EventTracker {
+    pub fn from_snapshot(snapshot: &Value) -> Result<Self, RuntimeError> {
+        let mut tracker = Self {
+            seq: 0,
+            terminals: HashMap::new(),
+            pending: Vec::new(),
+        };
+        tracker.replace_snapshot(snapshot)?;
+        Ok(tracker)
+    }
+
+    fn replace_snapshot(&mut self, snapshot: &Value) -> Result<(), RuntimeError> {
+        let seq = snapshot["seq"]
+            .as_u64()
+            .ok_or(RuntimeError::InvalidEnvelope)?;
+        let records = snapshot["terminals"]
+            .as_array()
+            .ok_or(RuntimeError::InvalidEnvelope)?;
+        let mut terminals = HashMap::new();
+        for record in records {
+            let address = record["address"]
+                .as_str()
+                .ok_or(RuntimeError::InvalidEnvelope)?;
+            let state = Self::record_state(record)?;
+            if terminals.insert(address.to_owned(), state).is_some() {
+                return Err(RuntimeError::InvalidEnvelope);
+            }
+        }
+        self.seq = seq;
+        self.terminals = terminals;
+        Ok(())
+    }
+
+    fn record_state(record: &Value) -> Result<RuntimeTerminalState, RuntimeError> {
+        match record["state"].as_str() {
+            Some("finished") => Ok(RuntimeTerminalState::Finished),
+            Some("live") if record["pid"].is_null() && !record["reason"].is_null() => {
+                Ok(RuntimeTerminalState::Lost)
+            }
+            Some("live") => Ok(RuntimeTerminalState::Live),
+            _ => Err(RuntimeError::InvalidEnvelope),
+        }
+    }
+
+    pub fn terminal_state(&self, address: &str) -> Option<RuntimeTerminalState> {
+        self.terminals.get(address).copied()
+    }
+
+    /// Event channels are JSON lines. A line may be split across framed DATA
+    /// payloads; each pending line has a strict size cap.
+    pub fn push(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
+        for part in bytes.split_inclusive(|b| *b == b'\n') {
+            if self.pending.len().saturating_add(part.len()) > MAX_EVENT_LINE {
+                return Err(RuntimeError::Oversized);
+            }
+            self.pending.extend_from_slice(part);
+            if self.pending.last() == Some(&b'\n') {
+                let line = std::mem::take(&mut self.pending);
+                self.apply_line(&line)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_line(&mut self, line: &[u8]) -> Result<(), RuntimeError> {
+        let message: Value = serde_json::from_slice(line).map_err(|_| RuntimeError::InvalidJson)?;
+        if message["jsonrpc"] != "2.0" || message.get("id").is_some() {
+            return Err(RuntimeError::InvalidEnvelope);
+        }
+        let params = &message["params"];
+        let seq = params["seq"]
+            .as_u64()
+            .ok_or(RuntimeError::InvalidEnvelope)?;
+        if seq <= self.seq {
+            return Ok(());
+        }
+        match message["method"].as_str() {
+            Some("missed") => self.replace_snapshot(params),
+            Some("heartbeat") => {
+                self.seq = seq;
+                Ok(())
+            }
+            Some("event") => {
+                let address = params["terminal"]
+                    .as_str()
+                    .ok_or(RuntimeError::InvalidEnvelope)?;
+                match params["type"].as_str() {
+                    Some("created" | "restarted") => {
+                        let record = &params["data"];
+                        if record["address"].as_str() != Some(address) {
+                            return Err(RuntimeError::InvalidEnvelope);
+                        }
+                        self.terminals
+                            .insert(address.to_owned(), Self::record_state(record)?);
+                    }
+                    Some("finished") => {
+                        self.terminals
+                            .insert(address.to_owned(), RuntimeTerminalState::Finished);
+                    }
+                    Some("lost") => {
+                        self.terminals
+                            .insert(address.to_owned(), RuntimeTerminalState::Lost);
+                    }
+                    Some("removed") => {
+                        self.terminals.remove(address);
+                    }
+                    Some("labels") => {
+                        if let Some(record) = params["data"].get("record") {
+                            self.terminals
+                                .insert(address.to_owned(), Self::record_state(record)?);
+                        } else {
+                            // Without a full record, a label change can mean
+                            // either continued membership or removal from the
+                            // filtered view. Re-subscribe for an exact snapshot.
+                            return Err(RuntimeError::InvalidEnvelope);
+                        }
+                    }
+                    Some("keep" | "status" | "turn" | "title" | "size" | "foreground") => {}
+                    _ => return Err(RuntimeError::InvalidEnvelope),
+                }
+                self.seq = seq;
+                Ok(())
+            }
+            _ => Err(RuntimeError::InvalidEnvelope),
+        }
+    }
 }
 
 /// Decode a complete frame without interpreting terminal bytes as JSON or
@@ -170,5 +316,68 @@ mod tests {
         assert_eq!(stream.next(), Ok(Some((3, 0, b"ok".to_vec()))));
         let huge = [0, 0, 0, 0, 0, 1, 0, 0, 1];
         assert_eq!(stream.push(&huge), Err(RuntimeError::InvalidFrame));
+    }
+
+    #[test]
+    fn event_snapshot_missed_and_stale_sequences_reconcile_lifecycle() {
+        let mut tracker = EventTracker::from_snapshot(&serde_json::json!({
+            "seq": 4,
+            "terminals": [{"address":"t1","state":"live","pid":42,"reason":null}]
+        }))
+        .unwrap();
+        assert_eq!(
+            tracker.terminal_state("t1"),
+            Some(RuntimeTerminalState::Live)
+        );
+        let created = b"{\"jsonrpc\":\"2.0\",\"method\":\"event\",\"params\":{\"seq\":5,\"type\":\"created\",\"terminal\":\"t2\",\"data\":{\"address\":\"t2\",\"state\":\"live\",\"pid\":43}}}\n";
+        tracker.push(&created[..19]).unwrap();
+        assert_eq!(tracker.terminal_state("t2"), None);
+        tracker.push(&created[19..]).unwrap();
+        assert_eq!(
+            tracker.terminal_state("t2"),
+            Some(RuntimeTerminalState::Live)
+        );
+        tracker.push(b"{\"jsonrpc\":\"2.0\",\"method\":\"missed\",\"params\":{\"seq\":9,\"terminals\":[{\"address\":\"t1\",\"state\":\"finished\"}]}}\n").unwrap();
+        assert_eq!(
+            tracker.terminal_state("t1"),
+            Some(RuntimeTerminalState::Finished)
+        );
+        assert_eq!(tracker.terminal_state("t2"), None);
+        tracker.push(created).unwrap();
+        assert_eq!(tracker.terminal_state("t2"), None);
+        tracker.push(b"{\"jsonrpc\":\"2.0\",\"method\":\"event\",\"params\":{\"seq\":10,\"type\":\"lost\",\"terminal\":\"t1\",\"data\":{}}}\n").unwrap();
+        assert_eq!(
+            tracker.terminal_state("t1"),
+            Some(RuntimeTerminalState::Lost)
+        );
+    }
+
+    #[test]
+    fn event_feed_rejects_unbounded_or_invalid_lines() {
+        let mut tracker =
+            EventTracker::from_snapshot(&serde_json::json!({"seq":0,"terminals":[]})).unwrap();
+        assert_eq!(
+            tracker.push(&vec![b'x'; MAX_EVENT_LINE + 1]),
+            Err(RuntimeError::Oversized)
+        );
+        let mut tracker =
+            EventTracker::from_snapshot(&serde_json::json!({"seq":0,"terminals":[]})).unwrap();
+        assert_eq!(tracker.push(b"not json\n"), Err(RuntimeError::InvalidJson));
+        assert!(EventTracker::from_snapshot(
+            &serde_json::json!({"seq":0,"terminals":[{"address":"t1","state":"maybe"}]})
+        )
+        .is_err());
+        let mut tracker = EventTracker::from_snapshot(&serde_json::json!({
+            "seq": 0, "terminals": [{"address":"t1","state":"live","pid":1}]
+        }))
+        .unwrap();
+        assert_eq!(
+            tracker.push(b"{\"jsonrpc\":\"2.0\",\"method\":\"event\",\"params\":{\"seq\":1,\"type\":\"labels\",\"terminal\":\"t1\",\"data\":{\"labels\":{}}}}\n"),
+            Err(RuntimeError::InvalidEnvelope)
+        );
+        assert_eq!(
+            tracker.terminal_state("t1"),
+            Some(RuntimeTerminalState::Live)
+        );
     }
 }

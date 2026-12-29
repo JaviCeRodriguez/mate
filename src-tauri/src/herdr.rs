@@ -86,6 +86,30 @@ fn core_command(config: &Config) -> Result<Command, String> {
     Ok(command)
 }
 
+fn prepare_private_dir(path: &Path) -> Result<(), String> {
+    fs::create_dir_all(path).map_err(|_| "Could not create hc directory")?;
+    let metadata = fs::symlink_metadata(path).map_err(|_| "hc directory unavailable")?;
+    if !metadata.file_type().is_dir() {
+        return Err("hc directory must not be a link".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .map_err(|_| "Could not secure hc directory")?;
+        if fs::metadata(path)
+            .map_err(|_| "hc directory unavailable")?
+            .permissions()
+            .mode()
+            & 0o777
+            != 0o700
+        {
+            return Err("hc directory is not private".into());
+        }
+    }
+    Ok(())
+}
+
 /// The preview is enabled only by an explicit path and expected executable
 /// digest, checked against the pinned digest for each supported target.
 pub fn selected_binary() -> Result<Option<PathBuf>, String> {
@@ -199,8 +223,8 @@ impl InputWindow {
 
 impl Wire {
     fn connect(config: &Config) -> Result<Self, String> {
-        fs::create_dir_all(&config.state_home).map_err(|_| "Could not create hc state")?;
-        fs::create_dir_all(&config.config_home).map_err(|_| "Could not create hc config")?;
+        prepare_private_dir(&config.state_home)?;
+        prepare_private_dir(&config.config_home)?;
         let mut child = core_command(config)?
             .arg("connect")
             .stdin(Stdio::piped())
@@ -757,6 +781,22 @@ mod tests {
             0o700
         );
         fs::remove_dir(runtime).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hc_state_dirs_are_private_and_links_are_rejected() {
+        use std::os::unix::{fs::symlink, fs::PermissionsExt};
+        let scratch = tempfile::tempdir().unwrap();
+        let state = scratch.path().join("state");
+        prepare_private_dir(&state).unwrap();
+        assert_eq!(
+            fs::metadata(&state).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let link = scratch.path().join("linked-state");
+        symlink(&state, &link).unwrap();
+        assert!(prepare_private_dir(&link).is_err());
     }
 
     #[test]

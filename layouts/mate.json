@@ -8,12 +8,12 @@
     {
       "id": "sidebar",
       "type": "column",
-      "size": { "px": 240 },
-      "min": 160,
+      "size": { "px": 264 },
+      "min": 208,
       "max": 480,
       "divider": { "width": 1, "color": "border" },
       "children": [
-        { "id": "new-session", "type": "block", "size": { "px": 64 }, "content": { "mod": "mate-session" } },
+        { "id": "new-session", "type": "block", "size": { "px": 52 }, "content": { "mod": "mate-session" } },
         { "id": "sessions", "type": "block", "content": { "mod": "mate-inbox" } }
       ]
     },
@@ -21,7 +21,7 @@
       "id": "work",
       "type": "column",
       "children": [
-        { "id": "tabs", "type": "block", "size": { "px": 32 }, "content": { "mod": "tabs" } },
+        { "id": "tabs", "type": "block", "size": { "px": 32 }, "content": { "mod": "mate-tabbar" } },
         {
           "id": "work-body",
           "type": "row",

@@ -4,8 +4,8 @@ Observado con Herdr App 0.1.21 y el layout Mate, 29 de diciembre de 2026. Son ca
 
 | Pedido | Estado actual | Evidencia y siguiente paso |
 | --- | --- | --- |
-| Sesiones por estado | Mate muestra una lista única con atención, en curso, finalizadas y archivadas, basada en espacios, pestañas y estados de Herdr. | Se comprobó con dos espacios, archivo/restauración y estados simulados. Falta observar los estados con un agente real; [ADR 007](adr/007-session-inbox.md). |
-| Sesión con/sin proyecto | `space.new` acepta carpeta opcional. | Se probó con `D:\proyectos\mate`; falta probar sin carpeta desde la UI. |
+| Sesiones por estado | Mate muestra una lista única con atención, en curso, finalizadas y archivadas, más búsqueda, filtro e ícono/nombre de agente. | Se comprobó con dos espacios, archivo/restauración y estados simulados. Falta observar los estados con un agente real; [ADR 007](adr/007-session-inbox.md). |
+| Sesión con/sin proyecto | `space.new` acepta carpeta opcional. Mate abre un borrador central en el proyecto local activo y deja cambiarlo. | Se observó el borrador con Mate y Sin proyecto; falta probar el selector de carpeta y el lanzamiento de un agente real. [ADR 008](adr/008-session-composer-and-tabs.md). |
 | Aviso al terminar | La bienvenida y la guía de Herdr describen avisos para agentes. | No se probó ningún evento de agente. No prometer notificación Mate todavía. |
 | Terminal contextual | La terminal ya vive dentro de la ventana. `pane.split:right` abrió `t2` en el mismo directorio que `t1`; `keys.json` vincula `Ctrl+Shift+O` a esa acción. | Falta prueba manual del atajo y evaluación de UX. |
 | Explorador y edición | Files listó los cinco archivos de Tierra–Luna y abrió `app.js` en vista previa. El mod crea `EditorState` con `readonly: true`. | Implementar edición propia con límites y guardado seguro. |

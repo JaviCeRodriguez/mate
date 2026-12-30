@@ -12,11 +12,12 @@ visit(layout);
 
 assert.equal(layout.title, 'Mate');
 assert.equal(nodes.get('new-session')?.content?.mod, 'mate-session');
+assert.equal(nodes.get('new-session')?.size?.px, 52);
 assert.equal(nodes.get('sessions')?.content?.mod, 'mate-inbox');
 assert.equal(nodes.has('spaces'), false);
 assert.equal(nodes.has('agents'), false);
 assert.deepEqual(layout.theme, { light: 'mate-claro', dark: 'mate-oscuro' });
-assert.equal(nodes.get('tabs')?.content?.mod, 'tabs');
+assert.equal(nodes.get('tabs')?.content?.mod, 'mate-tabbar');
 assert.equal(nodes.get('panel')?.type, 'column');
 assert.equal(nodes.get('panel')?.hidden, true);
 assert.equal(nodes.get('preview-action')?.content?.mod, 'mate-preview');

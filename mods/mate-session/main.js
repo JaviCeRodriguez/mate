@@ -1,66 +1,63 @@
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, props, openOverlay, closeOverlay, pickFolder, run, notify } from "herdr";
+import { theme, spaces, shared, setShared, pickFolder, run, notify } from "herdr";
 
 export default class MateSession extends View {
-  init(_props, cx) {
-    this.busy = false;
-    if (props()?.mode === "create") {
-      this.handle = cx.focus_handle();
-      this.handle.focus();
+  init() { this.busy = false; }
+
+  newSession() {
+    const all = spaces().filter((space) => !space.machine);
+    const wanted = shared("mate.last-project");
+    let project = all.find((space) => space.active);
+    if (!project) project = all.find((space) => space.id === wanted) || all[0];
+    if (!project) {
+      run("space.new", { machine: null });
+      project = spaces().find((space) => space.active);
+    }
+    if (project) {
+      setShared("mate.last-project", project.id);
+      run("tab.new", { space: project.id, name: "Nueva sesión", mod: "mate-compose", props: { project: project.id } });
     }
   }
 
-  chooseProject(cx) {
+  addProject(cx) {
     if (this.busy) return;
-    const overlay = props().overlay;
     this.busy = true;
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const folder = await pickFolder({ prompt: "Abrir sesión" });
-        this.busy = false;
+        const folder = await pickFolder({ prompt: "Agregar proyecto" });
         if (folder) {
-          closeOverlay(overlay);
           run("space.new", { folder, machine: null });
-        } else cx.notify();
+          const project = spaces().find((space) => space.active);
+          if (project) {
+            setShared("mate.last-project", project.id);
+            run("tab.new", { space: project.id, name: "Nueva sesión", mod: "mate-compose", props: { project: project.id } });
+          }
+        }
       } catch (error) {
+        notify({ title: "Agregar proyecto", body: String(error), level: "error" });
+      } finally {
         this.busy = false;
-        notify({ title: "Nueva sesión", body: String(error), level: "error" });
         cx.notify();
       }
     });
   }
 
-  withoutProject() {
-    closeOverlay(props().overlay);
-    run("space.new", { machine: null });
-  }
-
   render() {
     const t = theme();
-    if (props()?.mode !== "create") {
-      return v_flex().id("mate-session-entry").h(64).px(10).py(10).border_b(1).border_color(t.border)
-        .child(h_flex().id("mate-new-session").h(42).px(12).gap(8).items_center().rounded(8)
-          .bg(t.solid).text_color(t.solid_foreground).cursor_pointer().hover((s) => s.opacity(0.86))
-          .on_click(() => openOverlay({ mod: "mate-session", kind: "dialog", width: 420, height: 232, props: { mode: "create" } }))
-          .child(div().text_size(17).child("+"))
-          .child(div().font_semibold().text_size(13).child("Nueva sesión")));
-    }
-
-    const option = (id, title, detail, action) =>
-      v_flex().id(id).w_full().p(12).gap(3).rounded(8).border_1().border_color(t.border)
-        .cursor_pointer().hover((s) => s.bg(t.hover)).on_click(action)
-        .child(div().font_semibold().text_color(t.foreground).child(title))
-        .child(div().text_size(11).text_color(t.muted).child(detail));
-
-    return v_flex().id("mate-session-dialog").size_full().p(18).gap(12).rounded(8).bg(t.popover)
-      .track_focus(this.handle)
-      .child(h_flex().items_center()
-        .child(div().flex_1().text_size(16).font_semibold().text_color(t.foreground).child("Nueva sesión"))
-        .child(div().text_size(11).text_color(t.dim).child("Esc para cerrar")))
-      .child(div().text_size(12).text_color(t.muted).child("Elegí dónde querés trabajar."))
-      .child(option("mate-session-project", "Elegir proyecto…", this.busy ? "Abriendo carpetas…" : "Abrir una terminal en la carpeta que elijas.", (_event, cx) => this.chooseProject(cx)))
-      .child(option("mate-session-home", "Sin proyecto", "Empezar en tu carpeta personal.", () => this.withoutProject()));
+    const action = (id, label, icon, handler, primary = false) => div().id(id).size(30).flex().items_center().justify_center()
+      .rounded(6).bg(primary ? t.selected : t.chrome).text_color(primary ? t.accent : t.muted)
+      .cursor_pointer().role("button").accessibility_label(label)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(handler)
+      .child(svg(`mods/mate-session/icons/${icon}.svg`).size(17));
+    return h_flex().id("mate-session-entry").size_full().px(12).gap(8).items_center().bg(t.chrome)
+      .border_b(1).border_color(t.border)
+      .child(div().size(28).flex().items_center().justify_center().rounded(7).bg(t.solid)
+        .text_color(t.solid_foreground).child(svg("mods/mate-session/icons/mate.svg").size(21)))
+      .child(div().font_semibold().text_size(17).text_color(t.foreground).child("mate."))
+      .child(div().flex_1())
+      .child(action("mate-add-project", "Agregar proyecto", "folder-plus", (_event, cx) => this.addProject(cx)))
+      .child(action("mate-new-session", "Nueva sesión", "compose", () => this.newSession(), true));
   }
 }

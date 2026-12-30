@@ -4,7 +4,7 @@ Estado: implementado y verificado localmente en Windows, 29 de diciembre de 2026
 
 ## Decisión
 
-Mate sustituye las secciones separadas Spaces y Agents del lateral por **Sesiones**. Cada pestaña de Herdr aparece una vez, con el nombre del proyecto, el título de la pestaña o del agente, su estado y la rama si existe. Las sesiones se agrupan en **Necesitan atención** (`blocked`), **En curso** (`working`, `idle` o terminal sin agente), **Finalizadas** (`done`) y **Archivadas** (`settled`). Una sesión bloqueada vuelve a atención aunque estuviera archivada.
+Mate sustituye las secciones separadas Spaces y Agents del lateral por **Sesiones**. Cada pestaña de terminal, agente o borrador de chat aparece una vez, con el nombre del proyecto, el título de la pestaña o del agente, su estado y la rama si existe. Las pestañas utilitarias como Files, Changes, comparación y documentos permanecen en la barra superior, fuera de la lista de sesiones. Las sesiones se agrupan en **Necesitan atención** (`blocked`), **En curso** (`working`, `idle` o terminal sin agente), **Finalizadas** (`done`) y **Archivadas** (`settled`). Una sesión bloqueada vuelve a atención aunque estuviera archivada.
 
 La organización se inspira en [Herdr T3 de JinJieBeWater](https://herdr.dev/layouts/JinJieBeWater/herdr-t3/). La implementación es propia de Mate; no instala ni copia ese layout. La entrada **Nueva sesión** permanece arriba de la lista y usa el flujo descrito en [ADR 006](006-new-session.md).
 

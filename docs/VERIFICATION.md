@@ -16,3 +16,37 @@ La terminal abierta en la prueba queda a disposición del usuario en Herdr. Cerr
 ## Primer inventario M1
 
 `herdr-app do pane.split:right` abrió una segunda terminal `t2`. `hc ls --json` mostró `t1` y `t2` vivos en `D:\proyectos\mate`. La configuración instalada vincula `Ctrl+Shift+O` a `pane.split:right`; el atajo no se accionó manualmente. [Inventario y huecos](M1-BASELINE.md).
+
+## Proyecto Tierra–Luna
+
+El proyecto [Tierra–Luna](../examples/tierra-luna/README.md) se creó como fixture local sin dependencias ni red. `node --check examples/tierra-luna/app.js` y `node examples/tierra-luna/test.mjs` pasaron; la prueba cubre pausa inicial por movimiento reducido, reanudación y cambio de velocidad.
+
+La primera prueba en la UI descubrió un fallo de Mate: el botón Files usaba `panel` y `panel-body`, ausentes del layout inicial. Se añadieron esos nodos según la estructura de la app Herdr 0.1.21 y una comprobación estructural en `scripts/verify-layout.mjs`. Con la copia local actualizada, Files listó los cinco archivos y abrió `app.js` en vista previa. `herdr-app status` no reportó errores. Tras cerrar la ventana, `hc ls --json` mantuvo `t3` vivo en `D:\proyectos\mate\examples\tierra-luna`; al reabrir Herdr volvieron el espacio, la terminal y Files. [Captura revisada](../screenshots/mate-tierra-luna-windows.png).
+
+La escena HTML no se pudo inspeccionar en el navegador automatizado: su política bloqueó abrir `file://` y prohibió rutas indirectas para lograr la misma vista. El proyecto queda listo para que una persona abra `index.html` en su navegador y confirme el aspecto visual. La prueba de Mate y la prueba lógica de los controles sí están completas.
+
+## Acción de navegador de M1
+
+- `powershell -NoProfile -File scripts/test-open-preview.ps1`: validó un `index.html` normal y rechazó su ausencia y un directorio homónimo. La cuenta de Windows no permite crear un enlace simbólico de archivo para probar también ese rechazo.
+- `powershell -NoProfile -File scripts/test-install-mate.ps1`, `npm test`, `npm run build` y `herdr-app check mods/mate-preview` pasaron.
+- Se instaló la versión nueva del layout local únicamente después de comparar su hash con la copia del repositorio; no había un mod Mate existente que sobrescribir. `herdr-app check` sobre el mod instalado pasó y `herdr-app status` mostró layout `mate` sin errores.
+- Se observó en la ventana Herdr el botón **Abrir index.html en navegador** sobre Files del proyecto Tierra–Luna. La apertura efectiva y el renderizado de la página en el navegador predeterminado quedan pendientes de un clic manual, por la restricción de la automatización para `file://`.
+
+## Historial Git y temas de M1
+
+- La [galería de Herdr](https://herdr.dev/gallery/) y el código de [Git Graph](https://github.com/rabeeh-ta/herdr-git-graph) se revisaron antes de adaptar su cálculo de carriles. El paquete Mate incluye su licencia MIT y no instala las acciones de escritura del mod original.
+- `node scripts/test-history.mjs` creó un repositorio descartable con rama y merge; verificó padres, carriles, autor, asunto y construcción de URL. `herdr-app check mods/mate-history` pasó.
+- En Herdr sobre el proyecto Tierra–Luna se abrió **Historial**. Como esa carpeta está dentro del repositorio Mate, la vista mostró commits, carriles, una bifurcación y el detalle de un commit seleccionado. `herdr-app status` no informó errores. La URL de un commit local sin publicar se retiró después de esta prueba: ahora el enlace se ofrece solo si una referencia remota local contiene el commit.
+- `node scripts/test-themes.mjs` validó los cuatro JSON y contraste mínimo de 4,5:1 para los roles de texto probados. En Settings → Look aparecieron Mate y Albiceleste en las secciones clara y oscura. Se inspeccionaron las cuatro variantes en la ventana. La apariencia se devolvió a **System** y la configuración no conservó una selección manual de tema.
+- `npm test` y `powershell -NoProfile -File scripts/test-install-mate.ps1` pasaron con layout, dos mods y cuatro temas. El instalador rechazó la sobrescritura de un layout o un tema existente antes de escribir.
+
+## Nueva sesión
+
+Se agregó la entrada visible y su diálogo para crear un espacio local con o sin carpeta. No se ejecutaron pruebas ni se accionó el flujo en Herdr, según el pedido del usuario. La evidencia anterior de M1 no cubre esta función.
+
+## Lista de sesiones
+
+- `npm test`, `powershell -NoProfile -File scripts/test-install-mate.ps1`, `herdr-app check mods/mate-inbox` y `git diff --check` pasaron. El fixture del modelo cubre `blocked`, `working`, `done`, sesión sin proyecto, archivo y conservación de la marca `done` tras volver a `idle`.
+- En Herdr para Windows, la lista mostró **Mate** y **Sin proyecto** simultáneamente bajo **En curso**. [Captura revisada](../screenshots/mate-sessions-windows.jpg). `herdr-app status` informó layout `mate`, sin errores.
+- Archivar la sesión sin proyecto la movió a **Archivadas** y la terminal siguió visible. Restaurar la devolvió a **En curso**. No se inició ningún agente ni inferencia.
+- La prueba de estados `blocked`/`working`/`done` es simulada. La lista no demuestra aún notificaciones ni transición de un proveedor autenticado.

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Una pequeña ilustración animada de la Tierra y la Luna." />
+    <title>Tierra y Luna · proyecto de prueba Mate</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <p class="eyebrow">Proyecto de prueba de Mate</p>
+        <h1>La Tierra y la Luna</h1>
+        <p class="intro">Una órbita ilustrada para abrir, explorar y probar un proyecto pequeño.</p>
+      </header>
+
+      <div class="scene" role="img" aria-label="La Luna gira alrededor de una Tierra azul y verde sobre un cielo estrellado">
+        <div class="stars" aria-hidden="true"></div>
+        <div class="orbit-line" aria-hidden="true"></div>
+        <svg class="earth" viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <radialGradient id="ocean" cx="35%" cy="30%" r="75%">
+              <stop offset="0" stop-color="#76d7ea" />
+              <stop offset=".5" stop-color="#228fc1" />
+              <stop offset="1" stop-color="#153b75" />
+            </radialGradient>
+            <radialGradient id="shine" cx="30%" cy="22%" r="80%">
+              <stop offset=".2" stop-color="#ffffff" stop-opacity=".3" />
+              <stop offset="1" stop-color="#06152c" stop-opacity=".55" />
+            </radialGradient>
+            <clipPath id="earth-shape"><circle cx="120" cy="120" r="108" /></clipPath>
+          </defs>
+          <circle cx="120" cy="120" r="108" fill="url(#ocean)" />
+          <g clip-path="url(#earth-shape)" fill="#58b77f">
+            <path d="M30 59 48 43 70 46 85 35 102 43 112 58 105 72 90 78 81 96 66 99 62 113 52 107 48 91 35 89 28 75Z" />
+            <path d="M91 111 110 103 127 113 136 127 129 149 118 157 113 183 101 197 91 183 85 163 73 148 78 129Z" />
+            <path d="M145 46 175 42 198 54 220 79 207 95 186 88 171 103 151 96 138 79Z" />
+            <path d="M167 111 187 106 205 121 207 145 193 159 187 181 171 171 160 148Z" />
+            <path d="M196 189 216 181 229 194 215 207 195 206Z" />
+          </g>
+          <circle cx="120" cy="120" r="108" fill="url(#shine)" />
+          <circle cx="120" cy="120" r="108" fill="none" stroke="#9ce8ef" stroke-opacity=".45" stroke-width="3" />
+        </svg>
+        <div class="orbit" aria-hidden="true"><div class="moon"><span class="crater a"></span><span class="crater b"></span><span class="crater c"></span></div></div>
+      </div>
+
+      <section class="controls" aria-label="Controles de la escena">
+        <button id="toggle" type="button" aria-pressed="false">Pausar órbita</button>
+        <label for="speed">Velocidad</label>
+        <input id="speed" type="range" min="1" max="4" value="2" />
+        <output id="speed-value" for="speed">2×</output>
+      </section>
+      <p class="caption">Ilustración sin escala física. Funciona sin instalar paquetes ni conectarse a internet.</p>
+    </main>
+  </body>
+</html>

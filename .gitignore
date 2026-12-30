@@ -18,3 +18,5 @@ test-results/
 manual-test-project/
 manual-t3-projects/
 .tmp-herdr/
+mods/*/gpui-kit.d.ts
+mods/*/jsconfig.json

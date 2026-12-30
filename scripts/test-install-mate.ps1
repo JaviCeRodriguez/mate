@@ -12,6 +12,18 @@ $installed = Join-Path $config 'layouts/mate.json'
 if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) { throw 'Falta el layout instalado.' }
 $original = Get-Content -LiteralPath $installed -Raw
 if ($original -notmatch '"title": "Mate"') { throw 'No se instaló el layout Mate.' }
+foreach ($mod in @(@{ name = 'mate-preview'; files = @('mod.json', 'main.js', 'open.ps1') }, @{ name = 'mate-history'; files = @('mod.json', 'main.js', 'data.js', 'lanes.js', 'LICENSE.upstream') }, @{ name = 'mate-session'; files = @('mod.json', 'main.js') }, @{ name = 'mate-inbox'; files = @('mod.json', 'main.js', 'model.js') })) {
+    foreach ($name in $mod.files) {
+        if (-not (Test-Path -LiteralPath (Join-Path $config "mods/$($mod.name)/$name") -PathType Leaf)) {
+            throw "Falta el archivo $name del mod $($mod.name)."
+        }
+    }
+}
+foreach ($name in @('mate-claro', 'mate-oscuro', 'albiceleste-claro', 'albiceleste-oscuro')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $config "themes/$name.json") -PathType Leaf)) {
+        throw "Falta el tema $name."
+    }
+}
 
 Set-Content -LiteralPath $installed -Value 'configuración del usuario'
 $failed = $false
@@ -24,6 +36,23 @@ try {
 if (-not $failed) { throw 'La instalación sobre un archivo existente debió fallar.' }
 if ((Get-Content -LiteralPath $installed -Raw).Trim() -ne 'configuración del usuario') {
     throw 'Se sobrescribió el archivo existente.'
+}
+
+$configWithTheme = Join-Path $sandbox ([guid]::NewGuid().ToString('N'))
+$themeDir = Join-Path $configWithTheme 'themes'
+New-Item -ItemType Directory -Path $themeDir -Force | Out-Null
+$theme = Join-Path $themeDir 'mate-claro.json'
+Set-Content -LiteralPath $theme -Value 'tema del usuario'
+$failed = $false
+try {
+    & (Join-Path $PSScriptRoot 'install-mate.ps1') -ConfigRoot $configWithTheme 2>$null
+    $failed = $LASTEXITCODE -ne 0
+} catch {
+    $failed = $true
+}
+if (-not $failed -or (Get-Content -LiteralPath $theme -Raw).Trim() -ne 'tema del usuario' -or
+    (Test-Path -LiteralPath (Join-Path $configWithTheme 'layouts/mate.json'))) {
+    throw 'El instalador debió rechazar un tema existente antes de escribir.'
 }
 
 Write-Output 'Instalador Mate: instalación y rechazo de sobrescritura correctos.'

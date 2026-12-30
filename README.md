@@ -1,6 +1,8 @@
 # Mate 🧉
 
-Mate es, por ahora, un **layout liviano para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate aporta `layouts/mate.json` y una instalación que no pisa configuraciones existentes. Este es el primer paquete que otra persona puede probar.
+Mate es un **layout y un conjunto pequeño de mods para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate agrega una lista de sesiones por estado, navegación por archivos, historial Git de solo lectura, apertura de HTML en Windows y cuatro temas. La instalación no pisa configuraciones existentes.
+
+La barra lateral incluye **Nueva sesión**: permite elegir una carpeta de proyecto o empezar sin proyecto. Debajo reúne las sesiones de todos los espacios en **Necesitan atención**, **En curso**, **Finalizadas** y **Archivadas**. Archivar conserva la terminal. El diálogo de nueva sesión todavía no se probó directamente.
 
 ## Probar Mate en Windows
 
@@ -15,8 +17,14 @@ El recorrido completo, con alternativa manual y límites de la prueba, está en 
 
 M0 se verificó localmente en Windows x64 con Herdr App 0.1.21 y `hc` 0.1.23: el layout cargó sin errores, abrió PowerShell en este proyecto y recuperó la terminal tras cerrar y reabrir la ventana. [Evidencia y límites](docs/VERIFICATION.md) · [Captura](screenshots/mate-m0-windows.png).
 
+Para una prueba con archivos reales, usá el [proyecto Tierra–Luna](examples/tierra-luna/README.md). Al probarlo detectamos y corregimos que el botón Files necesitaba los bloques de panel en el layout Mate. [Captura de Mate con el proyecto abierto](screenshots/mate-tierra-luna-windows.png).
+
+En Windows, abrí el panel Files del espacio Tierra–Luna y pulsá **Abrir index.html en navegador** para usar el navegador predeterminado. Esta acción está implementada y validada con pruebas de archivo; falta confirmar el clic manual en la ventana.
+
+En el mismo panel, **Historial** muestra el grafo de commits del repositorio abierto. Elegí un commit para ver autor, fecha y descripción; si figura en una referencia remota, aparece el enlace al commit. En **Settings → Look → Theme** podés elegir Mate o Albiceleste, claro u oscuro. [Sistema de diseño](docs/DESIGN_SYSTEM.md).
+
 El [roadmap](ROADMAP.md) separa lo que Herdr ya ofrece de las mejoras propias que queremos construir en M1. El [ADR 001](docs/adr/001-herdr-foundation.md) registra el reinicio y el [ADR 002](docs/adr/002-mate-layout-package.md) el formato de este primer paquete. Mate es independiente de Herdr y no redistribuye sus binarios.
 
 ## Desarrollo
 
-La landing estática usa Node.js 22+ sin dependencias: `npm run build` y `npm test`. En Windows, `./scripts/test-install-mate.ps1` prueba que la instalación copia el layout y no sobrescribe uno existente. Ninguna de estas pruebas inicia agentes ni inferencia.
+La landing estática usa Node.js 22+ sin dependencias: `npm run build` y `npm test`. En Windows, `./scripts/test-install-mate.ps1` prueba que la instalación copia layout, mods y temas sin sobrescribir destinos existentes. Ninguna de estas pruebas inicia agentes ni inferencia.

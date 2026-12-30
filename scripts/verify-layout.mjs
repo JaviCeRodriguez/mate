@@ -11,6 +11,7 @@ function visit(node) {
 visit(layout);
 
 assert.equal(layout.title, 'Mate');
+assert.equal(nodes.get('new-session')?.content?.mod, 'mate-session');
 assert.deepEqual(layout.theme, { light: 'mate-claro', dark: 'mate-oscuro' });
 assert.equal(nodes.get('tabs')?.content?.mod, 'tabs');
 assert.equal(nodes.get('panel')?.type, 'column');

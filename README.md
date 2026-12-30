@@ -2,6 +2,8 @@
 
 Mate es un **layout y un conjunto pequeño de mods para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate agrega navegación por archivos, historial Git de solo lectura, apertura de HTML en Windows y cuatro temas. La instalación no pisa configuraciones existentes.
 
+La barra lateral incluye **Nueva sesión**: permite elegir una carpeta de proyecto o empezar sin proyecto. Esta entrada usa los espacios y terminales de Herdr; todavía no se probó su ejecución, a pedido del usuario.
+
 ## Probar Mate en Windows
 
 1. Instalá la [app oficial de Herdr](https://herdr.dev/download/) (Windows x64). Su instalador también configura `herdr-core` si hace falta. Abrila una vez.

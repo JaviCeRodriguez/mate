@@ -39,3 +39,7 @@ La escena HTML no se pudo inspeccionar en el navegador automatizado: su polític
 - En Herdr sobre el proyecto Tierra–Luna se abrió **Historial**. Como esa carpeta está dentro del repositorio Mate, la vista mostró commits, carriles, una bifurcación y el detalle de un commit seleccionado. `herdr-app status` no informó errores. La URL de un commit local sin publicar se retiró después de esta prueba: ahora el enlace se ofrece solo si una referencia remota local contiene el commit.
 - `node scripts/test-themes.mjs` validó los cuatro JSON y contraste mínimo de 4,5:1 para los roles de texto probados. En Settings → Look aparecieron Mate y Albiceleste en las secciones clara y oscura. Se inspeccionaron las cuatro variantes en la ventana. La apariencia se devolvió a **System** y la configuración no conservó una selección manual de tema.
 - `npm test` y `powershell -NoProfile -File scripts/test-install-mate.ps1` pasaron con layout, dos mods y cuatro temas. El instalador rechazó la sobrescritura de un layout o un tema existente antes de escribir.
+
+## Nueva sesión
+
+Se agregó la entrada visible y su diálogo para crear un espacio local con o sin carpeta. No se ejecutaron pruebas ni se accionó el flujo en Herdr, según el pedido del usuario. La evidencia anterior de M1 no cubre esta función.

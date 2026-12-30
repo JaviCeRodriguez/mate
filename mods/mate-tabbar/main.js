@@ -88,13 +88,15 @@ export default class MateTabbar extends View {
           .child(div().max_w(170).truncate().text_size(11).text_color(t.foreground)
             .child(defaultTitle))
           .child(div().id(`mate-tab-close-${tab.id}`).size(19).flex().items_center().justify_center()
-            .rounded(4).text_size(14).text_color(t.muted).cursor_pointer()
+            .rounded(4).text_color(t.muted).cursor_pointer()
             .role("button").accessibility_label(`${tr("Close", "Cerrar")} ${defaultTitle}`)
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_event, cx) => { cx.stop_propagation(); this.closeTab(tab); }).child("×")); })))
+            .on_click((_event, cx) => { cx.stop_propagation(); this.closeTab(tab); })
+            .child(svg("mods/mate-tabbar/icons/close.svg").size(13))); })))
       .child(div().id("mate-tab-new").size(26).flex().items_center().justify_center().rounded(5)
-        .text_size(17).text_color(t.foreground).cursor_pointer().role("button")
+        .text_color(t.foreground).cursor_pointer().role("button")
         .accessibility_label(tr("Open new tab options", "Abrir opciones de nueva pestaña"))
-        .on_click(() => openOverlay({ mod: "mate-tabbar", kind: "dialog", width: 420, height: 470, props: { mode: "menu" } })).child("+"));
+        .on_click(() => openOverlay({ mod: "mate-tabbar", kind: "dialog", width: 420, height: 470, props: { mode: "menu" } }))
+        .child(svg("mods/mate-tabbar/icons/plus.svg").size(15)));
   }
 }

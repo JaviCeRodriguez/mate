@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, agents, panes, home, run, theme, setShared, shared, props, openOverlay, closeOverlay } from "herdr";
+import { spaces, agents, panes, home, run, theme, setShared, shared, openOverlay } from "herdr";
 import { rememberFinished, sessions, filterSessions } from "./model.js";
 import { tabTitle } from "./tab-title.js";
 
@@ -22,6 +22,7 @@ export default class MateInbox extends View {
     this.searchEs.on("change", (_event, cx) => { if (this.searchEn.value() !== this.searchEs.value()) this.searchEn.set_value(this.searchEs.value()); cx.notify(); });
     this.projectFilter = null;
     this.filterOpen = false;
+    this.settingsOpen = false;
   }
 
   select(row) {
@@ -47,13 +48,15 @@ export default class MateInbox extends View {
       .bg(shared("mate.locale") === code || (code === "en" && shared("mate.locale") !== "es") ? t.selected : t.surface)
       .cursor_pointer().role("button").accessibility_label(label)
       .on_click(() => setShared("mate.locale", code)).child(label);
-    return v_flex().id("mate-settings").size_full().p(20).gap(15).bg(t.popover).text_color(t.foreground)
-      .child(h_flex().items_center()
-        .child(div().flex_1().font_semibold().text_size(18).child(tr("Mate settings", "Configuración de Mate")))
-        .child(div().id("mate-settings-close").size(28).flex().items_center().justify_center().rounded(5)
-          .cursor_pointer().role("button").accessibility_label(tr("Close settings", "Cerrar configuración"))
-          .on_click(() => closeOverlay(props().overlay)).child("×")))
-      .child(div().text_size(12).text_color(t.muted)
+    return v_flex().id("mate-settings").size_full().min_h(0).bg(t.chrome).text_color(t.foreground)
+      .child(h_flex().h(52).px(12).gap(8).items_center().border_b(1).border_color(t.border)
+        .child(div().id("mate-settings-back").size(28).flex().items_center().justify_center().rounded(6)
+          .cursor_pointer().role("button").accessibility_label(tr("Back to sessions", "Volver a sesiones"))
+          .hover((s) => s.bg(t.hover)).on_click((_event, cx) => { this.settingsOpen = false; cx.notify(); })
+          .child(svg("mods/mate-inbox/icons/arrow-left.svg").size(17)))
+        .child(div().font_semibold().text_size(14).child(tr("Mate settings", "Configuración de Mate"))))
+      .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().p(14).gap(15)
+      .child(div().text_size(11).text_color(t.muted)
         .child(tr("Choose the language for Mate's controls. Changes apply immediately.", "Elegí el idioma de los controles de Mate. El cambio se aplica de inmediato.")))
       .child(v_flex().gap(7)
         .child(div().font_semibold().text_size(11).child(tr("Language", "Idioma")))
@@ -63,11 +66,11 @@ export default class MateInbox extends View {
         .child(div().font_semibold().text_size(12).child(tr("Appearance", "Apariencia")))
         .child(div().text_size(11).text_color(t.muted)
           .child(tr("Theme and font settings are managed by Herdr.", "Los temas y las fuentes se configuran en Herdr.")))
-        .child(div().id("mate-appearance-settings").px(12).h(32).flex().items_center().rounded(6)
+        .child(div().id("mate-appearance-settings").px(9).h(34).flex().items_center().rounded(6)
           .border_1().border_color(t.border).cursor_pointer().role("button")
           .accessibility_label(tr("Open appearance settings", "Abrir configuración de apariencia"))
-          .on_click(() => { closeOverlay(props().overlay); run("app.settings"); })
-          .child(tr("Open Herdr settings", "Abrir configuración de Herdr"))));
+          .on_click(() => run("app.settings"))
+          .child(div().truncate().text_size(11).child(tr("Open Herdr settings", "Abrir configuración de Herdr"))))));
   }
 
   section(key, title, rows, t) {
@@ -82,7 +85,7 @@ export default class MateInbox extends View {
         .child(div().font_semibold().text_size(11).text_color(t.muted).child(title))
         .child(div().text_size(10).text_color(t.dim).child(String(rows.length)))
         .child(div().flex_1())
-        .when(archived, (el) => el.child(div().text_size(12).text_color(t.dim).child(this.archivedOpen ? "⌄" : "›"))))
+        .when(archived, (el) => el.child(svg(`mods/mate-inbox/icons/chevron-${this.archivedOpen ? "down" : "right"}.svg`).size(13).text_color(t.dim))))
       .when(!archived || this.archivedOpen, (el) => el.children(rows.map((row) => this.card(row, t))));
   }
 
@@ -117,15 +120,16 @@ export default class MateInbox extends View {
           .on_click((_event, cx) => { cx.stop_propagation(); this.archive(row); })
           .child(svg("mods/mate-inbox/icons/archive.svg").size(14)))
         .child(div().id(`inbox-close-${row.id}`).size(20).flex().items_center().justify_center().rounded(4)
-          .text_size(15).text_color(t.dim).cursor_pointer().role("button")
+          .text_color(t.dim).cursor_pointer().role("button")
           .accessibility_label(`${tr("Close", "Cerrar")} ${title}`)
           .hover((s) => s.bg(t.raised).text_color(t.foreground))
-          .on_click((_event, cx) => { cx.stop_propagation(); this.close(row); }).child("×")));
+          .on_click((_event, cx) => { cx.stop_propagation(); this.close(row); })
+          .child(svg("mods/mate-inbox/icons/close.svg").size(13))));
   }
 
   render() {
     const t = theme();
-    if (props()?.mode === "settings") return this.renderSettings(t);
+    if (this.settingsOpen) return this.renderSettings(t);
     const all = spaces();
     const next = rememberFinished(all, this.finished);
     if (JSON.stringify(next) !== JSON.stringify(this.finished)) {
@@ -161,7 +165,7 @@ export default class MateInbox extends View {
         .child(div().id("inbox-settings").h(30).px(6).flex().items_center().gap(8).rounded(6)
           .cursor_pointer().role("button").accessibility_label(tr("Open Mate settings", "Abrir configuración de Mate"))
           .text_size(11).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => openOverlay({ mod: "mate-inbox", kind: "dialog", width: 500, height: 310, props: { mode: "settings" } }))
+          .on_click((_event, cx) => { this.settingsOpen = true; cx.notify(); })
           .child(svg("mods/mate-inbox/icons/settings.svg").size(16)).child(tr("Settings", "Configuración")))
         .child(div().flex_1())
         .child(div().text_size(10).text_color(t.dim).child(`${total} ${total === 1 ? tr("session", "sesión") : tr("sessions", "sesiones")}`)));

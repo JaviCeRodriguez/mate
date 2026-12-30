@@ -43,8 +43,11 @@ export function sessions(spaces, agents, finished = {}, home = "", panes = [], t
 
 export function filterSessions(groups, query = "", projectId = null) {
   const q = query.trim().toLocaleLowerCase();
-  return Object.fromEntries(Object.entries(groups).map(([key, rows]) => [key, rows.filter((row) =>
-    (!projectId || row.spaceId === projectId) &&
-    (!q || `${row.project} ${row.title} ${row.state} ${row.agentName ?? ""} ${row.branch ?? ""}`.toLocaleLowerCase().includes(q))
-  )]));
+  return Object.fromEntries(Object.entries(groups).map(([key, rows]) => [key, rows.filter((row) => {
+    const englishState = ({ Borrador: "draft", "Necesita atención": "needs you", Trabajando: "working",
+      Finalizada: "finished", "En espera": "waiting", "Sin agente": "no agent" })[row.state] || "";
+    const englishProject = row.project === "Sin proyecto" ? "no project" : "";
+    const text = `${row.project} ${row.title} ${row.state} ${englishProject} ${englishState} ${row.draft ? "new session" : ""} ${row.agentName ?? ""} ${row.branch ?? ""}`;
+    return (!projectId || row.spaceId === projectId) && (!q || text.toLocaleLowerCase().includes(q));
+  })]));
 }

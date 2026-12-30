@@ -1,24 +1,49 @@
-# Sistema de diseño de Mate
+# Mate design and interaction guide
 
-## Paletas
+Mate is a local-first workspace for a developer today and, later, people in product, testing, and design. A person may hold several roles. Keep the shared project, session, and review language stable as role-specific tools arrive. [Product context](../PRODUCT.md) and the [session UI review](SESSION_UI_REVIEW.md) record the current scope and references.
 
-| Familia | Claro | Oscuro | Idea visual |
-| --- | --- | --- | --- |
-| Mate | `mate-claro` | `mate-oscuro` | Verde yerba, crema y tonos de hoja. |
-| Albiceleste | `albiceleste-claro` | `albiceleste-oscuro` | Celeste, blanco, azul profundo y un acento dorado inspirado en camisetas argentinas. |
+## Product hierarchy
 
-El layout usa Mate claro u oscuro según la apariencia del sistema. En **Settings → Look → Theme** se elige otra paleta. Los temas se aplican a terminales, paneles y mods que lean los colores semánticos de Herdr. Los archivos de `themes/` son los valores fuente; se pueden duplicar con otro nombre para una preferencia personal.
+1. **Work:** the active project, task, and next action should be readable before configuration.
+2. **Context:** show agent, model, effort, branch, and process state near the work they affect.
+3. **Evidence:** expose changed files and counts first, then the selected diff. Never replace a review with an unstructured Git dump.
+4. **Control:** put reversible selection before Send; label process and file effects where they occur.
 
-## Roles y componentes
+The sidebar is navigation and attention: search, state groups, session cards, and Settings. The tab bar holds open work surfaces, including terminal, chat draft, comparison, file, and document. Closing a tab and archiving a session are distinct actions. A terminal title uses its agent name when detected, otherwise `Terminal N`, followed by the project folder. Show the same identity in the sidebar and tab bar.
 
-- `background`: terminal; `canvas`: fondo entre paneles; `surface`: contenido; `chrome`: barra lateral y cabeceras.
-- `foreground`: texto principal; `muted` y `dim`: texto secundario; `accent`: enlaces, acciones y foco; `accent_foreground`: texto sobre el acento.
-- `selected` y `hover`: estados de filas; `border`: divisores; `working`, `blocked`, `done`, `idle`: estados de agentes. El color acompaña al texto de estado, no lo sustituye.
-- La barra lateral muestra **Sesiones** con un bloque por estado. Cada fila lleva proyecto, título, estado en texto y rama; el punto de color ayuda a identificar el estado. **Archivar** y **Restaurar** son acciones explícitas. La navegación del panel usa etiquetas **Archivos**, **Cambios** e **Historial**. La acción de navegador tiene texto explícito. El historial muestra asunto en una línea, autor/fecha/hash en una segunda y detalles del commit al seleccionar.
-- El compositor central usa selección explícita de proyecto, proveedor, modelo y esfuerzo antes del mensaje inicial. Los agentes instalados usan nombre e ícono de Herdr. La barra de pestañas conserva nombres e iconos de las vistas y ofrece un botón `+` con opciones de icono, título y descripción; Settings está fijo al pie de la barra lateral.
+## New session
 
-El panel lateral mide 264 px y el panel de archivos/historial 360 px por defecto; ambos permiten ajuste dentro de los límites del layout. El contenido usa la tipografía UI configurada por la persona. Para el grafo, los carriles tienen paso de 12 px y cada fila mide 44 px; esos valores conservan espacio para el asunto en el panel estrecho.
+Opening New session shows an introductory composer, centered in the available canvas. Show a prompt first, then project choices including **No project**, message field, installed agent choices, optional model ID, and reasoning effort. A choice remains editable until the first message is sent. The first message starts the provider's official CLI in the selected local context. The CLI terminal owns subsequent conversation for now; do not style it as a native chat transcript. Never imply that choosing a chip starts inference.
 
-## Legibilidad
+The model field accepts a provider-specific ID because the current host does not expose an authoritative model catalog. Label it optional and explain that blank uses the provider default. Only offer installed agents. Preserve a clear draft state, disabled or explained invalid actions, and a discard confirmation when a draft contains work.
 
-`scripts/test-themes.mjs` comprueba contraste mínimo de 4,5:1 en las cuatro paletas para texto sobre fondos principales, texto secundario, acentos y colores ANSI usados como contenido. La selección de filas también conserva ese contraste. El chequeo es estático: la revisión visual en Herdr se registró en [verificación](VERIFICATION.md). Antes de sumar nuevos colores, agregar el rol al tema claro y oscuro y volver a correr `npm test`.
+When a native transcript becomes available, distinguish user messages, agent response, tool activity, pending approvals, and errors with consistent spacing and text labels. Collapse lengthy activity while leaving its status visible. Keep the composer anchored and preserve project and provider context through the conversation.
+
+## Branch comparison
+
+Choose a local base branch from an enumerated, filterable list. The header shows the comparison and totals. A separate file list shows status, path, additions, and removals. Selecting a file loads its detail on demand. The detail shows path, hunk headings, old/new line numbers, and semantic added/removed backgrounds. Long code lines scroll horizontally; indicate that affordance. Loading, empty, binary, truncated, and error states need plain language. A single file failure must leave the file list usable. The current comparison is read-only and includes tracked changes against the selected local branch.
+
+Use green/red semantics only as a second signal: `+`, `−`, status letters, and line numbers carry the same information without color. Avoid treating all differences as one enormous text block or inferring a merge result from the diff. Future split/unified controls must preserve the same file navigation and status language.
+
+## Visual language
+
+| Element | Rule |
+| --- | --- |
+| Canvas and panels | `background` is the terminal; `canvas` is the workspace around panels; `surface` is readable content; `chrome` is navigation and headers. |
+| Text | `foreground` for primary content, `muted` for supporting labels, `dim` for line numbers and tertiary detail. |
+| Actions and focus | `accent` and `accent_foreground`; selected/hover states use their semantic tokens. Interactive controls need an accessible name and visible focus. |
+| Status | `working`, `blocked`, `done`, `idle` always accompany text. `diff_added_bg` and `diff_removed_bg` pair with line markers. |
+| Density | Sidebar 264 px by default; file/history panels 360 px; comparison file list 246 px. Use 11–12 px for dense secondary metadata, 15 px for empty-state titles, 20 px for main view headings. Let primary content take the remaining width. |
+| Shape and rhythm | Prefer restrained 4–7 px corners, 8–14 px internal spacing, 18–20 px main view padding. Borders separate regions; color indicates selection and meaning. |
+
+The four theme JSONs in [`themes/`](../themes/) are the color source: Mate and Albiceleste, light and dark. Do not hard-code palette colors in a mod. The layout follows system appearance until a person selects a theme in Herdr appearance settings. `scripts/test-themes.mjs` checks 4.5:1 contrast for the tested text roles, including diff backgrounds. Each new semantic color must be added to all four themes and checked in the app.
+
+## Language and copy
+
+English is the default for Mate-controlled UI; Settings offers Español. Store only `en` or `es` in `mate.locale`. Translate navigation, actions, placeholders, empty states, errors, and status labels together. Keep project names, paths, provider names, model IDs, Git refs, and code unchanged. Prefer short action labels: **Start session**, **Compare branches**, **Archive**, **Restore**. Tell the user what is happening during local process work and what completed afterward.
+
+Mate cannot translate Herdr's native Files, Changes, terminal, or application Settings internals. Keep the language boundary explicit in product claims and revisit it when those surfaces become Mate-owned or the host exposes localization hooks. Review both languages at narrow widths for clipping, and test light and dark themes with real content before release.
+
+## Review gate
+
+For a visual change, inspect the result in Herdr with a real project, empty state, populated state, and both languages. Check hover, focus, clipping, long names, narrow windows, and screen reader labels. Record what was actually observed in [verification](VERIFICATION.md). A working screenshot is evidence for that state only, not proof of full accessibility or release readiness.

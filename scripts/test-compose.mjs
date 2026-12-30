@@ -9,6 +9,7 @@ assert.deepEqual(launchPlan(claude, '', 'medium', 'Hola'),
   { argv: ['claude', '--effort', 'medium'], task: 'Hola' });
 assert.throws(() => launchPlan({ ...codex, installed: false }, '', 'default', 'Hola'));
 assert.throws(() => launchPlan(codex, '', 'default', '   '));
+assert.throws(() => launchPlan(codex, '', 'default', '   ', 'es'), { message: /Escribí un mensaje/ });
 let calls = 0;
 assert.equal(dispatchLaunch({ argv: ['codex'], task: 'Hola' }, () => calls++, () => true), false);
 assert.equal(calls, 0);

@@ -9,6 +9,7 @@
     "raised": "#d9eaf3", "hover": "#cfe5f1", "selected": "#c7e8f6", "border": "#b5cbd8",
     "input": "#ffffff", "muted": "#405e70", "dim": "#536e7f", "accent": "#08658d",
     "accent_foreground": "#ffffff", "solid": "#08658d", "solid_foreground": "#ffffff",
-    "working": "#805d16", "blocked": "#a93645", "done": "#246e56", "idle": "#536e7f", "unknown": "#536e7f"
+    "working": "#805d16", "blocked": "#a93645", "done": "#246e56", "idle": "#536e7f", "unknown": "#536e7f",
+    "diff_added_bg": "#e7f5ee", "diff_removed_bg": "#fbeaec"
   }
 }

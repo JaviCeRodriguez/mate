@@ -15,12 +15,12 @@ function parseRefs(text) {
 export function parseLog(text) {
   if (!text) return [];
   const fields = text.split("\0");
-  if (fields.pop() !== "" || fields.length % 6 !== 0) throw new Error("Historial Git con formato inválido");
+  if (fields.pop() !== "" || fields.length % 6 !== 0) throw new Error("Invalid Git history format");
   const commits = [];
   for (let i = 0; i < fields.length; i += 6) {
     const [hash, parentText, author, date, refs, subject] = fields.slice(i, i + 6);
     const parents = parentText ? parentText.split(" ") : [];
-    if (!hashOk(hash) || !parents.every(hashOk) || !Number.isFinite(Date.parse(date))) throw new Error("Commit Git inválido");
+    if (!hashOk(hash) || !parents.every(hashOk) || !Number.isFinite(Date.parse(date))) throw new Error("Invalid Git commit");
     commits.push({ hash, parents, author, date, refs: parseRefs(refs), subject });
   }
   return commits;

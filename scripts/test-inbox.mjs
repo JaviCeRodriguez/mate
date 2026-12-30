@@ -30,6 +30,8 @@ assert.equal(result.finished[0].state, 'Finalizada');
 assert.equal(result.attention[0].agentName, 'Claude Code');
 assert.equal(filterSessions(result, 'mate', 'repo').active.length, 1);
 assert.equal(filterSessions(result, 'sin agente', 'home').active.length, 1);
+assert.equal(filterSessions(result, 'no project').active.length, 1);
+assert.equal(filterSessions(result, 'needs you').attention.length, 1);
 
 tabs[2].status = 'idle';
 finished = rememberFinished(spaces, finished, 200);

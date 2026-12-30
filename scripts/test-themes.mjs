@@ -23,6 +23,9 @@ for (const name of ['mate-claro', 'mate-oscuro', 'albiceleste-claro', 'albiceles
     assert.ok(contrast(foreground, c.surface) >= 4.5, `${name}: ${foreground} sobre panel`);
   }
   assert.ok(contrast(c.accent_foreground, c.accent) >= 4.5, `${name}: botón principal`);
+  for (const surface of [c.diff_added_bg, c.diff_removed_bg]) {
+    for (const foreground of [theme.foreground, c.dim]) assert.ok(contrast(foreground, surface) >= 4.5, `${name}: diff ${foreground} sobre ${surface}`);
+  }
   for (const index of [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14]) {
     assert.ok(contrast(theme.ansi[index], theme.background) >= 4.5, `${name}: ANSI ${index}`);
   }

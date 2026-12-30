@@ -2,6 +2,8 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, pickFolder, run, notify } from "herdr";
 
+const tr = (en, es) => shared("mate.locale") === "es" ? es : en;
+
 export default class MateSession extends View {
   init() { this.busy = false; }
 
@@ -16,7 +18,7 @@ export default class MateSession extends View {
     }
     if (project) {
       setShared("mate.last-project", project.id);
-      run("tab.new", { space: project.id, name: "Nueva sesión", mod: "mate-compose", props: { project: project.id } });
+      run("tab.new", { space: project.id, name: tr("New session", "Nueva sesión"), mod: "mate-compose", props: { project: project.id } });
     }
   }
 
@@ -26,17 +28,17 @@ export default class MateSession extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const folder = await pickFolder({ prompt: "Agregar proyecto" });
+        const folder = await pickFolder({ prompt: tr("Add project", "Agregar proyecto") });
         if (folder) {
           run("space.new", { folder, machine: null });
           const project = spaces().find((space) => space.active);
           if (project) {
             setShared("mate.last-project", project.id);
-            run("tab.new", { space: project.id, name: "Nueva sesión", mod: "mate-compose", props: { project: project.id } });
+            run("tab.new", { space: project.id, name: tr("New session", "Nueva sesión"), mod: "mate-compose", props: { project: project.id } });
           }
         }
       } catch (error) {
-        notify({ title: "Agregar proyecto", body: String(error), level: "error" });
+        notify({ title: tr("Add project", "Agregar proyecto"), body: String(error), level: "error" });
       } finally {
         this.busy = false;
         cx.notify();
@@ -57,7 +59,7 @@ export default class MateSession extends View {
         .text_color(t.solid_foreground).child(svg("mods/mate-session/icons/mate.svg").size(21)))
       .child(div().font_semibold().text_size(17).text_color(t.foreground).child("mate."))
       .child(div().flex_1())
-      .child(action("mate-add-project", "Agregar proyecto", "folder-plus", (_event, cx) => this.addProject(cx)))
-      .child(action("mate-new-session", "Nueva sesión", "compose", () => this.newSession(), true));
+      .child(action("mate-add-project", tr("Add project", "Agregar proyecto"), "folder-plus", (_event, cx) => this.addProject(cx)))
+      .child(action("mate-new-session", tr("New session", "Nueva sesión"), "compose", () => this.newSession(), true));
   }
 }

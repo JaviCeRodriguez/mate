@@ -15,10 +15,10 @@ $modules = @{
     'mate-preview' = @('mod.json', 'main.js', 'open.ps1')
     'mate-history' = @('mod.json', 'main.js', 'data.js', 'lanes.js', 'LICENSE.upstream')
     'mate-session' = @('mod.json', 'main.js', 'icons/mate.svg', 'icons/folder-plus.svg', 'icons/compose.svg')
-    'mate-inbox' = @('mod.json', 'main.js', 'model.js', 'icons/search.svg', 'icons/filter.svg', 'icons/settings.svg', 'icons/archive.svg')
+    'mate-inbox' = @('mod.json', 'main.js', 'model.js', 'tab-title.js', 'icons/search.svg', 'icons/filter.svg', 'icons/settings.svg', 'icons/archive.svg')
     'mate-compose' = @('mod.json', 'main.js', 'launch.js')
-    'mate-tabbar' = @('mod.json', 'main.js', 'icons/chat.svg', 'icons/terminal.svg', 'icons/files.svg', 'icons/changes.svg', 'icons/compare.svg', 'icons/document.svg')
-    'mate-compare' = @('mod.json', 'main.js', 'model.js')
+    'mate-tabbar' = @('mod.json', 'main.js', 'model.js', 'icons/chat.svg', 'icons/terminal.svg', 'icons/files.svg', 'icons/changes.svg', 'icons/compare.svg', 'icons/document.svg')
+    'mate-compare' = @('mod.json', 'main.js', 'model.js', 'parse.js')
     'mate-document' = @('mod.json', 'main.js', 'model.js')
 }
 

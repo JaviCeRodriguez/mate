@@ -15,6 +15,22 @@ assert.equal(modelDisplayName('codex', 'gpt-6.2-sol'), 'GPT-6.2 Sol');
 assert.equal(modelDisplayName('codex', ''), 'default');
 assert.deepEqual(launchPlan(codex, modelChoices('codex')[2].id, 'medium', 'Hola').argv,
   ['codex', '--model', 'gpt-6.2-sol', '--config', 'model_reasoning_effort="medium"']);
+assert.deepEqual(launchPlan(codex, '', 'default', 'Hola', 'en', 'default').argv, ['codex']);
+assert.deepEqual(launchPlan(codex, '', 'default', 'Hola', 'en', 'read-only').argv,
+  ['codex', '--sandbox', 'read-only', '--ask-for-approval', 'on-request']);
+assert.deepEqual(launchPlan(codex, '', 'default', 'Hola', 'en', 'workspace-write', true).argv,
+  ['codex', '--sandbox', 'workspace-write', '--ask-for-approval', 'on-request']);
+assert.throws(() => launchPlan(codex, '', 'default', 'Hola', 'en', 'workspace-write', false),
+  { message: /Choose a project/ });
+assert.throws(() => launchPlan(codex, '', 'default', 'Hola', 'en', 'danger-full-access'));
+assert.throws(() => launchPlan(claude, '', 'default', 'Hola', 'en', 'read-only'));
+assert.throws(() => launchPlan({ ...codex, run: ['codex', '--sandbox', 'danger-full-access'] }, '', 'default', 'Hola', 'en', 'read-only'));
+assert.throws(() => launchPlan({ ...codex, run: ['codex', '--full-auto'] }, '', 'default', 'Hola', 'en', 'read-only'));
+assert.throws(() => launchPlan({ ...codex, run: ['codex', '--add-dir', 'C:\\external'] }, '', 'default', 'Hola', 'en', 'workspace-write', true));
+let permissionLaunches = 0;
+assert.equal(dispatchLaunch(launchPlan(codex, '', 'default', 'Hola', 'en', 'workspace-write', true),
+  () => permissionLaunches++, () => true), false);
+assert.equal(permissionLaunches, 0);
 assert.throws(() => launchPlan({ ...codex, installed: false }, '', 'default', 'Hola'));
 assert.throws(() => launchPlan(codex, '', 'default', '   '));
 assert.throws(() => launchPlan(codex, '', 'default', '   ', 'es'), { message: /Escribí un mensaje/ });

@@ -31,6 +31,8 @@ Cada capacidad necesita una prueba manual en Windows, límites de archivos/proce
 
 **Comparación y lenguaje.** La comparación local de solo lectura ya lista archivos y conteos completos, con detalle por archivo, hunks y líneas numeradas; los diffs de archivo muy grandes se truncan con aviso. Mate muestra inglés por defecto y permite español desde Settings para sus propias vistas. Las pantallas nativas de Herdr conservan su idioma; falta probar la UI a fondo en ventanas estrechas, con teclado y en temas oscuros. Ver [ADR 010](docs/adr/010-review-and-locale-surfaces.md).
 
+**Permisos al iniciar.** El compositor permite elegir para Codex la configuración de su CLI, solo lectura o escritura en el proyecto. La escritura requiere proyecto local; las opciones explícitas usan aprobación `on-request` y rechazan argumentos de permisos incompatibles. Se comprobó el selector sin iniciar inferencia y se probaron argumentos y cancelación con mocks. Faltan verificación de un lanzamiento real con cuenta autenticada y modos propios de otros agentes. Ver [ADR 012](docs/adr/012-session-permissions.md).
+
 **Ajustes visuales pendientes:** revisar las tarjetas con estados reales de agentes, el foco y los atajos de teclado, los tamaños en ventanas estrechas, la vista de archivos nativa y la continuidad visual de sus vistas previas. Repetir la revisión en tema oscuro y Albiceleste antes de considerar cerrada la UI de M1.
 
 ## Después de M1

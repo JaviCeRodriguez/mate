@@ -10,6 +10,9 @@ const projectName = (space) => noProject(space) ? tr("No project", "Sin proyecto
 const effortOptions = () => [["default", tr("Default", "Predeterminado")], ["low", tr("Low", "Bajo")],
   ["medium", tr("Medium", "Medio")], ["high", tr("High", "Alto")], ["xhigh", tr("Extra high", "Muy alto")]];
 const supportsOptions = (provider) => provider?.key === "codex" || provider?.key === "claude";
+const permissionOptions = () => [["default", tr("CLI default", "Predeterminado de la CLI"), tr("Use your Codex settings.", "Usar tu configuración de Codex.")],
+  ["read-only", tr("Read-only", "Solo lectura"), tr("Inspect files; request approval for more.", "Inspeccionar archivos; pedir aprobación para más.")],
+  ["workspace-write", tr("Workspace write", "Escritura en proyecto"), tr("Edit this project; request approval beyond it.", "Editar este proyecto; pedir aprobación fuera de él.")]];
 
 export default class MateCompose extends View {
   init(_props, cx) {
@@ -24,7 +27,9 @@ export default class MateCompose extends View {
     this.busy = false;
     this.projectOpen = false;
     this.optionsOpen = false;
-    this.message = TextareaState.new({ placeholder: "", rows: 4 });
+    this.permissionOpen = false;
+    this.permission = "default";
+    this.message = TextareaState.new({ placeholder: "", rows: 2 });
     this.modelId = "";
     this.message.on("change", (_event, cx) => cx.notify());
     this.message.focus();
@@ -65,12 +70,12 @@ export default class MateCompose extends View {
   send(cx) {
     if (this.busy) return;
     const provider = this.providers.find((entry) => entry.key === this.provider);
-    let plan;
-    try { plan = launchPlan(provider, this.modelId, this.effort, this.message.value(), shared("mate.locale")); }
-    catch (error) { notify({ title: tr("New session", "Nueva sesión"), body: String(error), level: "warning" }); return; }
     const all = spaces();
     const space = this.projectId ? all.find((entry) => entry.id === this.projectId && !entry.machine)
       : all.find((entry) => !entry.machine && noProject(entry));
+    let plan;
+    try { plan = launchPlan(provider, this.modelId, this.effort, this.message.value(), shared("mate.locale"), this.permission, Boolean(space && !noProject(space))); }
+    catch (error) { notify({ title: tr("New session", "Nueva sesión"), body: String(error), level: "warning" }); return; }
     if (this.projectId && !space) { notify({ title: tr("New session", "Nueva sesión"), body: tr("Choose an open project.", "Elegí un proyecto abierto."), level: "warning" }); return; }
     const draft = all.find((entry) => entry.active)?.tabs.find((tab) => tab.active)?.id;
     this.busy = true;
@@ -98,7 +103,9 @@ export default class MateCompose extends View {
       .child(div().font_semibold().text_size(12).child(tr("Choose a project", "Elegí un proyecto")))
       .child(h_flex().gap(6).flex_wrap()
         .child(this.button("compose-no-project", tr("No project", "Sin proyecto"), this.projectId === null, (_event, cx) => {
-          this.projectId = null; this.projectOpen = false; cx.notify();
+          this.projectId = null; this.projectOpen = false;
+          if (this.permission === "workspace-write") this.permission = "default";
+          cx.notify();
         }, t))
         .children(all.filter((space) => !noProject(space)).map((space) =>
           this.button(`compose-project-${space.id}`, projectName(space), space.id === this.projectId, (_event, cx) => {
@@ -124,6 +131,8 @@ export default class MateCompose extends View {
             this.provider = entry.key;
             this.modelId = "";
             this.effort = "default";
+            this.permission = "default";
+            this.permissionOpen = false;
             cx.notify();
           }).child(icon).child(div().text_size(11).child(entry.name));
       }));
@@ -165,6 +174,27 @@ export default class MateCompose extends View {
             : tr("Finding installed agents…", "Buscando agentes instalados…")));
   }
 
+  permissionPicker(t, hasProject) {
+    return h_flex().w_full().justify_end()
+      .child(v_flex().id("compose-permission-options").w(320).p(9).gap(5).rounded(9)
+        .border_1().border_color(t.border).bg(t.popover)
+        .child(div().px(6).py(4).font_semibold().text_size(12).child(tr("Permissions", "Permisos")))
+        .children(permissionOptions().map(([key, label, detail]) => h_flex().id(`compose-permission-${key}`)
+          .w_full().min_h(48).px(8).py(5).gap(8).items_center().rounded(6)
+          .bg(this.permission === key ? t.selected : t.popover)
+          .accessibility_label(`${label}. ${key === "workspace-write" && !hasProject ? tr("Choose a project first.", "Elegí un proyecto primero.") : detail}`)
+          .when(key !== "workspace-write" || hasProject, (el) => el.cursor_pointer().role("button").hover((s) => s.bg(t.hover)))
+          .on_click((_event, cx) => {
+            if (key === "workspace-write" && !hasProject) return;
+            this.permission = key; this.permissionOpen = false; cx.notify();
+          })
+          .child(v_flex().flex_1().min_w(0).gap(2)
+            .child(div().font_semibold().text_size(11).text_color(key === "workspace-write" && !hasProject ? t.dim : t.foreground).child(label))
+            .child(div().text_size(10).text_color(t.muted).child(key === "workspace-write" && !hasProject
+              ? tr("Choose a project first.", "Elegí un proyecto primero.") : detail)))
+          .when(this.permission === key, (el) => el.child(svg("mods/mate-compose/icons/check.svg").size(16).text_color(t.accent))))));
+  }
+
   render() {
     const t = theme();
     const all = spaces().filter((space) => !space.machine);
@@ -187,17 +217,20 @@ export default class MateCompose extends View {
           .cursor_pointer().role("button").accessibility_label(name ? tr("Start without a project", "Empezar sin proyecto")
             : tr("Choose a project", "Elegir proyecto"))
           .hover((s) => s.text_color(t.accent)).on_click((_event, cx) => {
-            if (name) this.projectId = null;
+            if (name) {
+              this.projectId = null;
+              if (this.permission === "workspace-write") this.permission = "default";
+            }
             else this.projectOpen = true;
             cx.notify();
           }).child(name ? tr("or start without a project", "o empezá sin proyecto")
             : tr("Choose a project, or start here without one", "Elegí un proyecto o empezá sin uno"))));
     if (this.projectOpen) content.child(this.projectPicker(t, all));
-    const card = v_flex().id("mate-prompt-card").w_full().p(15).gap(10).rounded(13)
+    const card = v_flex().id("mate-prompt-card").w_full().p(13).gap(7).rounded(13)
       .border_1().border_color(t.border).bg(t.surface)
       .child(div().text_size(12).text_color(t.muted)
         .child(tr("Ask anything…", "Preguntá lo que quieras…")))
-      .child(Textarea.new(this.message).w_full().h(72).text_size(14).text_color(t.foreground)
+      .child(Textarea.new(this.message).w_full().h(44).text_size(14).text_color(t.foreground)
         .accessibility_label(tr("First message", "Primer mensaje")));
     if (this.optionsOpen) card.child(this.optionsPicker(t, installed, provider));
     const canSend = !this.busy && Boolean(provider) && Boolean(this.message.value().trim());
@@ -211,7 +244,7 @@ export default class MateCompose extends View {
       .child(h_flex().id("compose-agent-trigger").h(32).px(9).gap(6).items_center().min_w(0).rounded(6)
         .text_size(11).text_color(t.muted).cursor_pointer().role("button")
         .accessibility_label(tr("Choose agent, model and effort", "Elegir agente, modelo y esfuerzo"))
-        .hover((s) => s.bg(t.hover)).on_click((_event, cx) => { this.optionsOpen = !this.optionsOpen; cx.notify(); })
+        .hover((s) => s.bg(t.hover)).on_click((_event, cx) => { this.optionsOpen = !this.optionsOpen; this.permissionOpen = false; cx.notify(); })
         .when(Boolean(provider?.icon), (el) => el.child((provider.tint ? svg(provider.icon) : image(provider.icon)).size(14)))
         .child(div().min_w(0).truncate().child(selector))
         .child(svg("mods/mate-compose/icons/chevron-down.svg").size(14)))
@@ -221,12 +254,20 @@ export default class MateCompose extends View {
         .accessibility_label(tr("Start session and send message", "Iniciar sesión y enviar mensaje"))
         .on_click((_event, cx) => { if (canSend) this.send(cx); })
         .child(svg("mods/mate-compose/icons/arrow-up.svg").size(17))));
-    content.child(card)
-      .child(h_flex().w_full().px(7).gap(10).items_center().text_size(10).text_color(t.muted)
+    content.child(card);
+    if (this.permissionOpen && provider?.key === "codex") content.child(this.permissionPicker(t, Boolean(current)));
+    const permissionName = permissionOptions().find(([key]) => key === this.permission)?.[1] || tr("CLI default", "Predeterminado de la CLI");
+    content.child(h_flex().w_full().px(7).gap(10).items_center().text_size(11).text_color(t.muted)
         .child(div().child(name ? tr("Current project", "Proyecto actual") : tr("Without a project", "Sin proyecto")))
         .child(div().flex_1())
         .when(Boolean(current?.branch), (el) => el.child(div().child(current.branch)))
-        .child(div().child(tr("Permissions set by the agent CLI", "Permisos definidos por la CLI del agente"))));
+        .child(provider?.key === "codex" ? h_flex().id("compose-permission-trigger").h(27).px(7).gap(5).items_center().rounded(6)
+          .cursor_pointer().role("button").accessibility_label(tr("Choose session permissions", "Elegir permisos de la sesión"))
+          .hover((s) => s.bg(t.hover)).on_click((_event, cx) => { this.permissionOpen = !this.permissionOpen; this.optionsOpen = false; cx.notify(); })
+          .child(svg("mods/mate-compose/icons/shield.svg").size(13))
+          .child(div().child(permissionName))
+          .child(svg("mods/mate-compose/icons/chevron-down.svg").size(12))
+          : div().child(tr("Permissions in agent CLI", "Permisos en la CLI del agente"))));
     return root.child(content);
   }
 }

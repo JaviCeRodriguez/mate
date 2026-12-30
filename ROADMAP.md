@@ -29,6 +29,8 @@ Cada capacidad necesita una prueba manual en Windows, límites de archivos/proce
 
 **Sistema visual.** Cuatro temas seleccionables Mate/Albiceleste, claro/oscuro, ya se distribuyen con el layout. La pareja Mate sigue la apariencia del sistema; hay pruebas de contraste y revisión visual en Windows. Ver [sistema de diseño](docs/DESIGN_SYSTEM.md) y [ADR 005](docs/adr/005-mate-themes.md). Queda revisar Albiceleste oscuro y pulir controles, tamaños y foco con uso real.
 
+**Ajustes visuales pendientes:** revisar las tarjetas con estados reales de agentes, el foco y los atajos de teclado, los tamaños en ventanas estrechas, la vista de archivos nativa y la continuidad visual de sus vistas previas. Repetir la revisión en tema oscuro y Albiceleste antes de considerar cerrada la UI de M1.
+
 ## Después de M1
 
 - Pulir la vista de archivos nativa de Herdr o sustituirla por un explorador propio con edición segura; accesibilidad y compatibilidad macOS/Linux.

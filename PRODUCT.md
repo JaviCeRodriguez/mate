@@ -16,7 +16,7 @@ Mate is a local-first workspace for projects, agent sessions, terminals, files, 
 
 ## Operating Context
 
-Mate currently runs as a Herdr layout with JavaScript mods on Windows. Herdr owns the application window, terminal processes, persistent spaces, and agent status. Mate supplies its own session list, initial composer, comparison, document, and history views. The first message launches the selected official agent CLI only when the user sends it; subsequent interaction remains in that terminal.
+Mate currently runs as a Herdr layout with JavaScript mods on Windows. Herdr owns the application window, terminal processes, persistent spaces, and agent status. Mate supplies its own session list, initial composer, comparison, document, and history views. The new-session pencil defaults to the chat composer and can instead ask or open a terminal provider picker. The first chat message launches the selected official agent CLI only when the user sends it; subsequent interaction remains in that terminal. Selecting an agent in terminal mode starts that CLI without a first message.
 
 ## Capabilities and Constraints
 

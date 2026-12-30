@@ -33,6 +33,8 @@ Cada capacidad necesita una prueba manual en Windows, límites de archivos/proce
 
 **Permisos al iniciar.** El compositor permite elegir para Codex la configuración de su CLI, solo lectura o escritura en el proyecto. La escritura requiere proyecto local; las opciones explícitas usan aprobación `on-request` y rechazan argumentos de permisos incompatibles. Se comprobó el selector sin iniciar inferencia y se probaron argumentos y cancelación con mocks. Faltan verificación de un lanzamiento real con cuenta autenticada y modos propios de otros agentes. Ver [ADR 012](docs/adr/012-session-permissions.md).
 
+**Entrada de nueva sesión.** El lápiz abre el compositor por defecto; la flecha ofrece chat o terminal. Settings permite usar terminal o preguntar siempre como acción del lápiz. Terminal solicita proyecto y agente instalado antes de abrir su CLI; no exige escribir un comando. Se verificaron los tres modos de Settings y la creación del borrador desde cero espacios. El chat nativo posterior a Send sigue pendiente; al crear el primer espacio, Herdr puede mostrar una shell brevemente antes de cerrarla. Ver [ADR 013](docs/adr/013-new-session-surface-choice.md).
+
 **Ajustes visuales pendientes:** revisar las tarjetas con estados reales de agentes, el foco y los atajos de teclado, los tamaños en ventanas estrechas, la vista de archivos nativa y la continuidad visual de sus vistas previas. Repetir la revisión en tema oscuro y Albiceleste antes de considerar cerrada la UI de M1.
 
 ## Después de M1

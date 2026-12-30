@@ -48,6 +48,13 @@ export default class MateInbox extends View {
       .bg(shared("mate.locale") === code || (code === "en" && shared("mate.locale") !== "es") ? t.selected : t.surface)
       .cursor_pointer().role("button").accessibility_label(label)
       .on_click(() => setShared("mate.locale", code)).child(label);
+    const sessionMode = shared("mate.new-session-mode") === "terminal" || shared("mate.new-session-mode") === "ask"
+      ? shared("mate.new-session-mode") : "chat";
+    const sessionChoice = (code, label) => div().id(`mate-session-mode-${code}`).h(32).px(10).flex().items_center().rounded(6)
+      .border_1().border_color(sessionMode === code ? t.accent : t.border)
+      .bg(sessionMode === code ? t.selected : t.surface)
+      .text_size(11).cursor_pointer().role("button").accessibility_label(label)
+      .on_click(() => setShared("mate.new-session-mode", code)).child(label);
     return v_flex().id("mate-settings").size_full().min_h(0).bg(t.chrome).text_color(t.foreground)
       .child(h_flex().h(52).px(12).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().id("mate-settings-back").size(28).flex().items_center().justify_center().rounded(6)
@@ -61,6 +68,14 @@ export default class MateInbox extends View {
       .child(v_flex().gap(7)
         .child(div().font_semibold().text_size(11).child(tr("Language", "Idioma")))
         .child(h_flex().gap(8).child(choice("en", "English")).child(choice("es", "Español"))))
+      .child(v_flex().gap(7)
+        .child(div().font_semibold().text_size(11).child(tr("New session button", "Botón de nueva sesión")))
+        .child(div().text_size(10).text_color(t.muted)
+          .child(tr("Choose what the pencil button opens. Its arrow always shows both options.", "Elegí qué abre el botón del lápiz. Su flecha siempre muestra ambas opciones.")))
+        .child(v_flex().gap(5)
+          .child(sessionChoice("chat", tr("Chat (default)", "Chat (predeterminado)")))
+          .child(sessionChoice("terminal", tr("Terminal: choose agent", "Terminal: elegir agente")))
+          .child(sessionChoice("ask", tr("Always ask", "Preguntar siempre")))))
       .child(div().w_full().h(1).bg(t.border))
       .child(v_flex().gap(7)
         .child(div().font_semibold().text_size(12).child(tr("Appearance", "Apariencia")))

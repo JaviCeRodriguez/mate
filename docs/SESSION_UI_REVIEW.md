@@ -26,4 +26,4 @@ La siguiente pasada acercó el inicio a la referencia: título contextual, tarje
 | T3: compositor introductorio y controles al lado del mensaje | Implementados para primer mensaje, con permisos Codex | Probar foco, recorte y teclado en ventanas estrechas |
 | T3: mensajes, actividad plegable y contexto de sesión | CLI oficial en terminal; no hay transcripción propia | Contrato estructurado y cancelación del proveedor antes de UI nativa |
 | Orca: pestañas de agente, terminal, archivo y documento | Barra Mate con cierre, títulos contextuales y superficies separadas | Persistir borradores y mejorar navegación entre muchas pestañas |
-| Orca: búsqueda global desde `+` y chat/terminal a elección | Menú de nuevas superficies; chat posterior en CLI | Diseñar búsqueda de pestañas/archivos y una superficie de chat verificable |
+| Orca: búsqueda global desde `+` y chat/terminal a elección | Menú Chat/Terminal y preferencia en Settings; chat posterior en CLI | Diseñar búsqueda de pestañas/archivos y una superficie de chat verificable |

@@ -2,7 +2,7 @@
 
 Mate es un **layout y un conjunto pequeño de mods para la app oficial de Herdr**. No tiene ejecutable propio: Herdr aporta la ventana, los espacios y las terminales persistentes; Mate agrega una lista de sesiones por estado, navegación por archivos, historial Git de solo lectura, apertura de HTML en Windows y cuatro temas. La instalación no pisa configuraciones existentes.
 
-La barra lateral incluye **Nueva sesión**: permite elegir una carpeta de proyecto o empezar sin proyecto. Debajo reúne las sesiones de todos los espacios en **Necesitan atención**, **En curso**, **Finalizadas** y **Archivadas**. Archivar conserva la terminal. El diálogo de nueva sesión todavía no se probó directamente.
+La barra lateral incluye **Nueva sesión**, **Agregar proyecto**, búsqueda y filtro. El compositor central deja elegir un proyecto local, un agente instalado, un modelo y esfuerzo, y escribir el primer mensaje. **Iniciar sesión** abre el CLI del agente en una terminal de Herdr. Las sesiones se agrupan en **Necesitan atención**, **En curso**, **Finalizadas** y **Archivadas**; archivar conserva la terminal.
 
 ## Probar Mate en Windows
 
@@ -22,6 +22,8 @@ Para una prueba con archivos reales, usá el [proyecto Tierra–Luna](examples/t
 En Windows, abrí el panel Files del espacio Tierra–Luna y pulsá **Abrir index.html en navegador** para usar el navegador predeterminado. Esta acción está implementada y validada con pruebas de archivo; falta confirmar el clic manual en la ventana.
 
 En el mismo panel, **Historial** muestra el grafo de commits del repositorio abierto. Elegí un commit para ver autor, fecha y descripción; si figura en una referencia remota, aparece el enlace al commit. En **Settings → Look → Theme** podés elegir Mate o Albiceleste, claro u oscuro. [Sistema de diseño](docs/DESIGN_SYSTEM.md).
+
+El `+` de la barra superior abre una pestaña de chat, terminal, archivos, cambios, comparación con una rama local o documento de texto vacío. El documento se guarda con un nombre nuevo en la carpeta del proyecto, sin reemplazar archivos existentes. [Alcance y límites](docs/adr/008-session-composer-and-tabs.md).
 
 El [roadmap](ROADMAP.md) separa lo que Herdr ya ofrece de las mejoras propias que queremos construir en M1. El [ADR 001](docs/adr/001-herdr-foundation.md) registra el reinicio y el [ADR 002](docs/adr/002-mate-layout-package.md) el formato de este primer paquete. Mate es independiente de Herdr y no redistribuye sus binarios.
 

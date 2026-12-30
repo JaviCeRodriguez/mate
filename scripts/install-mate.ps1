@@ -14,8 +14,12 @@ $themes = @('mate-claro', 'mate-oscuro', 'albiceleste-claro', 'albiceleste-oscur
 $modules = @{
     'mate-preview' = @('mod.json', 'main.js', 'open.ps1')
     'mate-history' = @('mod.json', 'main.js', 'data.js', 'lanes.js', 'LICENSE.upstream')
-    'mate-session' = @('mod.json', 'main.js')
-    'mate-inbox' = @('mod.json', 'main.js', 'model.js')
+    'mate-session' = @('mod.json', 'main.js', 'icons/mate.svg', 'icons/folder-plus.svg', 'icons/compose.svg')
+    'mate-inbox' = @('mod.json', 'main.js', 'model.js', 'icons/search.svg', 'icons/filter.svg', 'icons/settings.svg', 'icons/archive.svg')
+    'mate-compose' = @('mod.json', 'main.js', 'launch.js')
+    'mate-tabbar' = @('mod.json', 'main.js', 'icons/chat.svg', 'icons/terminal.svg', 'icons/files.svg', 'icons/changes.svg', 'icons/compare.svg', 'icons/document.svg')
+    'mate-compare' = @('mod.json', 'main.js', 'model.js')
+    'mate-document' = @('mod.json', 'main.js', 'model.js')
 }
 
 foreach ($path in @($configPath, $layoutDir, $modRoot, $themeRoot)) {
@@ -68,7 +72,10 @@ foreach ($modName in $modules.Keys) {
     $modDestination = Join-Path $modRoot $modName
     New-Item -ItemType Directory -Path $modDestination | Out-Null
     foreach ($name in $modules[$modName]) {
-        [System.IO.File]::Copy((Join-Path $modSource $name), (Join-Path $modDestination $name), $false)
+        $modFile = Join-Path $modDestination $name
+        $parent = Split-Path -Parent $modFile
+        if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent | Out-Null }
+        [System.IO.File]::Copy((Join-Path $modSource $name), $modFile, $false)
     }
 }
 $bytes = [System.IO.File]::ReadAllBytes($source)

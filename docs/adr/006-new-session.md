@@ -1,6 +1,6 @@
 # ADR 006 — Entrada visible para nueva sesión
 
-Estado: implementado sin prueba de ejecución a pedido del usuario, 29 de diciembre de 2026.
+Estado: reemplazado por [ADR 008](008-session-composer-and-tabs.md), 29 de diciembre de 2026. Este documento conserva la decisión inicial del diálogo de dos opciones.
 
 ## Decisión
 

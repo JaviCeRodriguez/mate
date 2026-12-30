@@ -15,8 +15,9 @@ El layout usa Mate claro u oscuro según la apariencia del sistema. En **Setting
 - `foreground`: texto principal; `muted` y `dim`: texto secundario; `accent`: enlaces, acciones y foco; `accent_foreground`: texto sobre el acento.
 - `selected` y `hover`: estados de filas; `border`: divisores; `working`, `blocked`, `done`, `idle`: estados de agentes. El color acompaña al texto de estado, no lo sustituye.
 - La barra lateral muestra **Sesiones** con un bloque por estado. Cada fila lleva proyecto, título, estado en texto y rama; el punto de color ayuda a identificar el estado. **Archivar** y **Restaurar** son acciones explícitas. La navegación del panel usa etiquetas **Archivos**, **Cambios** e **Historial**. La acción de navegador tiene texto explícito. El historial muestra asunto en una línea, autor/fecha/hash en una segunda y detalles del commit al seleccionar.
+- El compositor central usa selección explícita de proyecto, proveedor, modelo y esfuerzo antes del mensaje inicial. Los agentes instalados usan nombre e ícono de Herdr. La barra de pestañas conserva nombres e iconos de las vistas y ofrece un botón `+` con opciones de icono, título y descripción; Settings está fijo al pie de la barra lateral.
 
-El panel lateral mide 240 px y el panel de archivos/historial 360 px por defecto; ambos permiten ajuste dentro de los límites del layout. El contenido usa la tipografía UI configurada por la persona. Para el grafo, los carriles tienen paso de 12 px y cada fila mide 44 px; esos valores conservan espacio para el asunto en el panel estrecho.
+El panel lateral mide 264 px y el panel de archivos/historial 360 px por defecto; ambos permiten ajuste dentro de los límites del layout. El contenido usa la tipografía UI configurada por la persona. Para el grafo, los carriles tienen paso de 12 px y cada fila mide 44 px; esos valores conservan espacio para el asunto en el panel estrecho.
 
 ## Legibilidad
 

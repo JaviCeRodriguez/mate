@@ -12,7 +12,7 @@ $installed = Join-Path $config 'layouts/mate.json'
 if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) { throw 'Falta el layout instalado.' }
 $original = Get-Content -LiteralPath $installed -Raw
 if ($original -notmatch '"title": "Mate"') { throw 'No se instaló el layout Mate.' }
-foreach ($mod in @(@{ name = 'mate-preview'; files = @('mod.json', 'main.js', 'open.ps1') }, @{ name = 'mate-history'; files = @('mod.json', 'main.js', 'data.js', 'lanes.js', 'LICENSE.upstream') }, @{ name = 'mate-session'; files = @('mod.json', 'main.js') }, @{ name = 'mate-inbox'; files = @('mod.json', 'main.js', 'model.js') })) {
+foreach ($mod in @(@{ name = 'mate-preview'; files = @('mod.json', 'main.js', 'open.ps1') }, @{ name = 'mate-history'; files = @('mod.json', 'main.js', 'data.js', 'lanes.js', 'LICENSE.upstream') }, @{ name = 'mate-session'; files = @('mod.json', 'main.js', 'icons/mate.svg', 'icons/folder-plus.svg', 'icons/compose.svg') }, @{ name = 'mate-inbox'; files = @('mod.json', 'main.js', 'model.js', 'icons/search.svg', 'icons/filter.svg', 'icons/settings.svg', 'icons/archive.svg') }, @{ name = 'mate-compose'; files = @('mod.json', 'main.js', 'launch.js') }, @{ name = 'mate-tabbar'; files = @('mod.json', 'main.js') }, @{ name = 'mate-compare'; files = @('mod.json', 'main.js', 'model.js') }, @{ name = 'mate-document'; files = @('mod.json', 'main.js', 'model.js') })) {
     foreach ($name in $mod.files) {
         if (-not (Test-Path -LiteralPath (Join-Path $config "mods/$($mod.name)/$name") -PathType Leaf)) {
             throw "Falta el archivo $name del mod $($mod.name)."

@@ -50,3 +50,12 @@ Se agregó la entrada visible y su diálogo para crear un espacio local con o si
 - En Herdr para Windows, la lista mostró **Mate** y **Sin proyecto** simultáneamente bajo **En curso**. [Captura revisada](../screenshots/mate-sessions-windows.jpg). `herdr-app status` informó layout `mate`, sin errores.
 - Archivar la sesión sin proyecto la movió a **Archivadas** y la terminal siguió visible. Restaurar la devolvió a **En curso**. No se inició ningún agente ni inferencia.
 - La prueba de estados `blocked`/`working`/`done` es simulada. La lista no demuestra aún notificaciones ni transición de un proveedor autenticado.
+
+## Compositor y pestañas
+
+- `npm test` cubrió construcción de argumentos de Codex y Claude, rechazo de proveedor no instalado/mensaje vacío, cancelación simulada sin lanzamiento, filtro de sesiones, límites de nombre de documento, creación con contenido esperado nulo y rechazo de ramas no enumeradas. `scripts/test-install-mate.ps1` comprobó la copia de ocho mods. `node --check` pasó para los scripts de mods.
+- En Herdr App 0.1.21 para Windows se abrió **Nueva sesión** en una pestaña central del proyecto Mate. `knownAgents()` mostró Codex, OpenCode y Copilot instalados; seleccionar Codex mostró el campo de modelo y los niveles de esfuerzo. No se pulsó **Iniciar sesión**, para no iniciar inferencia.
+- El `+` de la barra mostró seis opciones. Se abrieron **Comparar ramas**, **Documento nuevo** y **Archivos** como pestañas. La comparación listó ramas locales y mostró el diff contra `main`. Settings abrió desde el botón al pie del lateral.
+- En un espacio descartable bajo `web/dist/`, **Documento nuevo** guardó `nota-prueba.txt` con cero bytes, como archivo vacío real. La interfaz mostró **Guardado** y se verificó el tamaño desde PowerShell. Luego se cerró únicamente ese espacio de prueba; el archivo quedó en la salida ignorada.
+- No se probó el selector de carpetas ni el lanzamiento/autenticación de un agente. El compositor del primer mensaje desemboca en la terminal oficial del CLI; no hay transcripción de chat propia tras el envío.
+- La pasada visual final en la ventana de Windows comprobó la cabecera Mate, búsqueda, tarjetas de tres líneas, compositor centrado con Codex seleccionado, iconos de pestañas y menú de seis opciones. Files, Changes, comparación y documento quedaron fuera de la lista de sesiones, pero siguieron en la barra de pestañas. El explorador Files sigue siendo la vista nativa de Herdr y su estilo interno queda para otra iteración.

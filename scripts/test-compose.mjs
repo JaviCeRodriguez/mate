@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { launchPlan, dispatchLaunch } from '../mods/mate-compose/launch.js';
+import { launchPlan, dispatchLaunch, openNativeChat } from '../mods/mate-compose/launch.js';
 import { modelChoices, modelDisplayName } from '../mods/mate-compose/models.js';
 
 const codex = { key: 'codex', installed: true, run: ['codex'] };
@@ -39,4 +39,15 @@ assert.equal(dispatchLaunch({ argv: ['codex'], task: 'Hola' }, () => calls++, ()
 assert.equal(calls, 0);
 assert.equal(dispatchLaunch({ argv: ['codex'], task: 'Hola' }, () => calls++), true);
 assert.equal(calls, 1);
+let nativeSpaces = [];
+const nativeCommands = [];
+const nativeCommand = (name, args) => {
+  nativeCommands.push(name);
+  if (name === 'space.new') nativeSpaces = [{ id: 's', tabs: [{ id: 'shell', active: true }] }];
+  if (name === 'tab.new') nativeSpaces = [{ id: 's', tabs: [{ id: 'shell' }, { id: 'chat', name: 'Codex', active: true }] }];
+  if (name === 'tab.close') nativeSpaces = [{ id: 's', tabs: [{ id: 'chat', name: 'Codex', active: true }] }];
+};
+assert.equal(await openNativeChat(() => nativeSpaces, nativeCommand, async () => {}, null, { session: 'a' }), 's');
+assert.deepEqual(nativeCommands, ['space.new', 'tab.new', 'space.select', 'tab.select', 'tab.close']);
+assert.deepEqual(nativeSpaces[0].tabs.map((tab) => tab.id), ['chat']);
 console.log('Compositor: argumentos, validación y cancelación sin lanzamiento validados.');

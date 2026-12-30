@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
 import { checking, knownAgents, spaces, home, theme, props, run, pickFolder, notify, shared, setShared } from "herdr";
-import { launchPlan, dispatchLaunch } from "./launch.js";
+import { launchPlan, dispatchLaunch, openNativeChat } from "./launch.js";
 import { modelChoices, modelDisplayName } from "./models.js";
 
 const tr = (en, es) => shared("mate.locale") === "es" ? es : en;
@@ -10,7 +10,7 @@ const projectName = (space) => noProject(space) ? tr("No project", "Sin proyecto
 const effortOptions = () => [["default", tr("Default", "Predeterminado")], ["low", tr("Low", "Bajo")],
   ["medium", tr("Medium", "Medio")], ["high", tr("High", "Alto")], ["xhigh", tr("Extra high", "Muy alto")]];
 const supportsOptions = (provider) => provider?.key === "codex" || provider?.key === "claude";
-const permissionOptions = () => [["default", tr("CLI default", "Predeterminado de la CLI"), tr("Use your Codex settings.", "Usar tu configuración de Codex.")],
+const permissionOptions = () => [["default", tr("Ask before changes", "Preguntar antes de cambiar"), tr("Start read-only and request approval when needed.", "Empezar en solo lectura y pedir aprobación cuando haga falta.")],
   ["read-only", tr("Read-only", "Solo lectura"), tr("Inspect files; request approval for more.", "Inspeccionar archivos; pedir aprobación para más.")],
   ["workspace-write", tr("Workspace write", "Escritura en proyecto"), tr("Edit this project; request approval beyond it.", "Editar este proyecto; pedir aprobación fuera de él.")]];
 
@@ -77,11 +77,28 @@ export default class MateCompose extends View {
     try { plan = launchPlan(provider, this.modelId, this.effort, this.message.value(), shared("mate.locale"), this.permission, Boolean(space && !noProject(space))); }
     catch (error) { notify({ title: tr("New session", "Nueva sesión"), body: String(error), level: "warning" }); return; }
     if (this.projectId && !space) { notify({ title: tr("New session", "Nueva sesión"), body: tr("Choose an open project.", "Elegí un proyecto abierto."), level: "warning" }); return; }
-    const draft = all.find((entry) => entry.active)?.tabs.find((tab) => tab.active)?.id;
+    const draft = props()?.standalone ? null : all.find((entry) => entry.active)?.tabs.find((tab) => tab.active)?.id;
     this.busy = true;
+    if (provider.key === 'codex') {
+      const session = `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+      const chatProps = { session, message: plan.task, project: space && !noProject(space) ? space.id : null,
+        cwd: space?.folder || home(), model: this.modelId, effort: this.effort, permission: this.permission };
+      cx.spawn(async (cx) => {
+        try {
+          const id = await openNativeChat(spaces, run, (ms) => cx.sleep(ms), space, chatProps);
+          setShared('mate.last-project', id);
+          run('layout.select', { stack: 'main', child: 'main-tabs' });
+          if (draft) run('tab.close', { id: draft });
+        } catch (error) { notify({ title: tr('New session', 'Nueva sesión'), body: String(error), level: 'error' }); }
+        finally { this.busy = false; cx.notify(); }
+      });
+      cx.notify();
+      return;
+    }
     const started = dispatchLaunch(plan, ({ argv, task }) => {
       if (space) run("tab.new", { space: space.id, argv, task });
       else run("space.new", { machine: null, argv, task });
+      run("layout.select", { stack: "main", child: "main-tabs" });
       if (draft) run("tab.close", { id: draft });
       const startedSpace = space || spaces().find((entry) => entry.active && !entry.machine);
       if (startedSpace) setShared("mate.last-project", startedSpace.id);
@@ -225,6 +242,10 @@ export default class MateCompose extends View {
             cx.notify();
           }).child(name ? tr("or start without a project", "o empezá sin proyecto")
             : tr("Choose a project, or start here without one", "Elegí un proyecto o empezá sin uno"))));
+    if (props()?.standalone) content.child(div().id("compose-back").text_size(11).text_color(t.muted)
+      .cursor_pointer().role("button").accessibility_label(tr("Back to workspace", "Volver al espacio de trabajo"))
+      .on_click(() => run("layout.select", { stack: "main", child: "main-tabs" }))
+      .child(tr("Back to workspace", "Volver al espacio de trabajo")));
     if (this.projectOpen) content.child(this.projectPicker(t, all));
     const card = v_flex().id("mate-prompt-card").w_full().p(13).gap(7).rounded(13)
       .border_1().border_color(t.border).bg(t.surface)
@@ -255,8 +276,10 @@ export default class MateCompose extends View {
         .on_click((_event, cx) => { if (canSend) this.send(cx); })
         .child(svg("mods/mate-compose/icons/arrow-up.svg").size(17))));
     content.child(card);
+    if (provider && provider.key !== 'codex') content.child(div().px(7).text_size(11).text_color(t.muted)
+      .child(tr('This agent continues in its terminal after Send.', 'Este agente continúa en su terminal después de Enviar.')));
     if (this.permissionOpen && provider?.key === "codex") content.child(this.permissionPicker(t, Boolean(current)));
-    const permissionName = permissionOptions().find(([key]) => key === this.permission)?.[1] || tr("CLI default", "Predeterminado de la CLI");
+    const permissionName = permissionOptions().find(([key]) => key === this.permission)?.[1] || tr("Ask before changes", "Preguntar antes de cambiar");
     content.child(h_flex().w_full().px(7).gap(10).items_center().text_size(11).text_color(t.muted)
         .child(div().child(name ? tr("Current project", "Proyecto actual") : tr("Without a project", "Sin proyecto")))
         .child(div().flex_1())

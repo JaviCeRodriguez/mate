@@ -30,8 +30,12 @@ export default class MateSession extends View {
     if (project) {
       setShared("mate.last-project", project.id);
       run("tab.new", { space: project.id, ...tab });
+      run("layout.select", { stack: "main", child: "main-tabs" });
       onReady?.();
-    } else this.createSpaceWithChat(null, cx, onReady);
+    } else {
+      run("layout.select", { stack: "main", child: "start-chat" });
+      onReady?.();
+    }
   }
 
   createSpaceWithChat(folder, cx, onReady = null) {
@@ -121,7 +125,7 @@ export default class MateSession extends View {
         .hover((s) => s.bg(t.hover)).on_click(() => this.closePicker())
         .child(svg("mods/mate-session/icons/close.svg").size(14))));
     if (this.mode === "choice") return root
-      .child(this.pickerRow("session-choice-chat", tr("Chat", "Chat"), tr("Compose the first message; continue in the agent CLI.", "Redactá el primer mensaje; continuá en la CLI del agente."),
+      .child(this.pickerRow("session-choice-chat", tr("Chat", "Chat"), tr("Codex continues here; other agents open their CLI.", "Codex continúa acá; los demás agentes abren su CLI."),
         "compose", (_event, cx) => this.openChat(cx, null, () => this.closePicker()), t))
       .child(this.pickerRow("session-choice-terminal", tr("Terminal", "Terminal"), tr("Choose an installed agent to start in a terminal.", "Elegí un agente instalado para iniciar en terminal."),
         "terminal", (_event, cx) => { this.mode = "terminal"; cx.notify(); }, t));

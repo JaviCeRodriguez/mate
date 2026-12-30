@@ -14,7 +14,7 @@ const options = () => [
 ];
 const ICONS = { chat: "chat", terminal: "terminal", files: "files", changes: "changes", compare: "compare", document: "document" };
 const icon = (kind, size = 17) => svg(`mods/mate-tabbar/icons/${ICONS[kind]}.svg`).size(size);
-const tabKind = (mod) => mod === "mate-compose" ? "chat" : mod === "files" ? "files"
+const tabKind = (mod) => mod === "mate-compose" || mod === "mate-chat" ? "chat" : mod === "files" ? "files"
   : mod === "changes" ? "changes" : mod === "mate-compare" ? "compare"
   : mod === "mate-document" ? "document" : "terminal";
 
@@ -42,6 +42,7 @@ export default class MateTabbar extends View {
     else if (kind === "compare") run("tab.new", { ...base, name: tr("Compare branches", "Comparar ramas"), mod: "mate-compare", props: { project: space.id } });
     else if (kind === "document") run("tab.new", { ...base, name: tr("New document", "Documento nuevo"), mod: "mate-document", props: { project: space.id } });
     setShared("mate.last-project", space.id);
+    run("layout.select", { stack: "main", child: "main-tabs" });
     closeOverlay(props().overlay);
   }
 
@@ -82,7 +83,7 @@ export default class MateTabbar extends View {
             : tabTitle(tab, space, allPanes);
           return h_flex().id(`mate-tab-${tab.id}`).h(30).px(9).gap(6).items_center()
           .rounded(5).bg(tab.active ? t.selected : t.chrome).cursor_pointer()
-          .on_click(() => run("tab.select", { id: tab.id }))
+          .on_click(() => { run("tab.select", { id: tab.id }); run("layout.select", { stack: "main", child: "main-tabs" }); })
           .child(div().text_color(tab.active ? t.accent : t.muted)
             .child(icon(tabKind(allPanes.find((pane) => pane.tab === tab.id)?.mod), 13)))
           .child(div().max_w(170).truncate().text_size(11).text_color(t.foreground)

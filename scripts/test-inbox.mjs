@@ -40,4 +40,7 @@ assert.equal(result.finished[0].id, 'done');
 tabs[2].status = 'working';
 finished = rememberFinished(spaces, finished, 300);
 assert.equal(finished.done, undefined);
+const chatRows = sessions([{ id: 'c', name: 'Mate', folder: 'D:/mate', tabs: [{ id: 'chat', name: 'Codex', named: true }] }], [], {}, '', [{ tab: 'chat', mod: 'mate-chat' }]);
+assert.equal(chatRows.active[0].state, 'Chat');
+assert.equal(chatRows.active[0].agentName, 'Codex');
 console.log('Bandeja: atención, trabajo, fin, sin proyecto y archivo validados.');

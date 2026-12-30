@@ -19,7 +19,8 @@ export function sessions(spaces, agents, finished = {}, home = "", panes = [], t
   for (const space of spaces) for (const tab of space.tabs ?? []) {
     const tabPanes = panes.filter((pane) => pane.tab === tab.id);
     const draft = tabPanes.some((pane) => pane.mod === "mate-compose");
-    if (tabPanes.length && tabPanes.every((pane) => pane.mod && pane.mod !== "mate-compose")) continue;
+    const nativeChat = tabPanes.some((pane) => pane.mod === "mate-chat");
+    if (tabPanes.length && tabPanes.every((pane) => pane.mod && pane.mod !== "mate-compose" && pane.mod !== "mate-chat")) continue;
     const agent = byTab.get(tab.id);
     const status = tab.status ?? agent?.status ?? null;
     const section = status === "blocked" ? "attention"
@@ -31,9 +32,9 @@ export function sessions(spaces, agents, finished = {}, home = "", panes = [], t
       : status === "blocked" ? "Necesita atención"
       : status === "working" ? "Trabajando"
       : section === "finished" ? "Finalizada"
-      : agent ? "En espera" : "Sin agente";
+      : agent ? "En espera" : nativeChat ? "Chat" : "Sin agente";
     sections[section].push({ id: tab.id, spaceId: space.id, project, title, state,
-      agentName: agent?.program?.name ?? null, program: agent?.program ?? null, draft,
+      agentName: agent?.program?.name ?? (nativeChat ? "Codex" : null), program: agent?.program ?? null, draft,
       branch: space.branch, machine: space.machine, status, section,
       selected: space.active && tab.active, changed: tab.changed_at ?? finished[tab.id] ?? 0 });
   }

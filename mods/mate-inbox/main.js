@@ -29,6 +29,7 @@ export default class MateInbox extends View {
     if (row.section === "archived") run("tab.unsettle", { id: row.id });
     run("space.select", { id: row.spaceId });
     run("tab.select", { id: row.id });
+    run("layout.select", { stack: "main", child: "main-tabs" });
     setShared("mate.last-project", row.spaceId);
   }
 

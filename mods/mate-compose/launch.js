@@ -32,3 +32,32 @@ export function dispatchLaunch(plan, launch, cancelled = () => false) {
   launch(plan);
   return true;
 }
+
+export async function openNativeChat(readSpaces, command, delay, project, chatProps) {
+  let space = project;
+  let initial = null;
+  if (!space) {
+    const before = new Set(readSpaces().map((entry) => entry.id));
+    command('space.new', { machine: null, focus: false });
+    for (let attempt = 0; attempt < 30; attempt++) {
+      await delay(60);
+      space = readSpaces().find((entry) => !before.has(entry.id) && !entry.machine);
+      if (space) break;
+    }
+    if (!space) throw new Error('Could not create a local chat space.');
+    initial = space.tabs.find((tab) => tab.active)?.id;
+  }
+  const existingTabs = new Set((readSpaces().find((entry) => entry.id === space.id)?.tabs ?? []).map((tab) => tab.id));
+  command('tab.new', { space: space.id, name: 'Codex', mod: 'mate-chat', props: chatProps });
+  let chat;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await delay(60);
+    chat = readSpaces().find((entry) => entry.id === space.id)?.tabs.find((tab) => !existingTabs.has(tab.id));
+    if (chat) break;
+  }
+  if (!chat) throw new Error('Could not open the chat tab.');
+  command('space.select', { id: space.id });
+  command('tab.select', { id: chat.id });
+  if (initial) command('tab.close', { id: initial });
+  return space.id;
+}

@@ -17,6 +17,7 @@ $modules = @{
     'mate-session' = @('mod.json', 'main.js', 'entry.js', 'icons/mate.svg', 'icons/folder-plus.svg', 'icons/compose.svg', 'icons/terminal.svg', 'icons/chevron-down.svg', 'icons/close.svg')
     'mate-inbox' = @('mod.json', 'main.js', 'model.js', 'tab-title.js', 'icons/search.svg', 'icons/filter.svg', 'icons/settings.svg', 'icons/archive.svg', 'icons/arrow-left.svg', 'icons/chevron-down.svg', 'icons/chevron-right.svg', 'icons/close.svg')
     'mate-compose' = @('mod.json', 'main.js', 'launch.js', 'models.js', 'icons/check.svg', 'icons/chevron-down.svg', 'icons/arrow-up.svg', 'icons/close.svg', 'icons/shield.svg')
+    'mate-chat' = @('mod.json', 'main.js', 'bridge.mjs', 'protocol.js')
     'mate-tabbar' = @('mod.json', 'main.js', 'model.js', 'icons/chat.svg', 'icons/terminal.svg', 'icons/files.svg', 'icons/changes.svg', 'icons/compare.svg', 'icons/document.svg', 'icons/close.svg', 'icons/plus.svg')
     'mate-compare' = @('mod.json', 'main.js', 'model.js', 'parse.js')
     'mate-document' = @('mod.json', 'main.js', 'model.js')

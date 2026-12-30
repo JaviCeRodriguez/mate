@@ -4,7 +4,7 @@ Observado con Herdr App 0.1.21 y el layout Mate, 29 de diciembre de 2026. Son ca
 
 | Pedido | Estado actual | Evidencia y siguiente paso |
 | --- | --- | --- |
-| Sesiones por estado | Herdr tiene espacios, pestañas y estados `working`, `blocked`, `done`, `idle`; el panel Agents de Mate usa el mod oficial. | La terminal local no reporta estados de agente. Falta una prueba con simulador o agente voluntario y decidir una vista por estado propia. |
+| Sesiones por estado | Mate muestra una lista única con atención, en curso, finalizadas y archivadas, basada en espacios, pestañas y estados de Herdr. | Se comprobó con dos espacios, archivo/restauración y estados simulados. Falta observar los estados con un agente real; [ADR 007](adr/007-session-inbox.md). |
 | Sesión con/sin proyecto | `space.new` acepta carpeta opcional. | Se probó con `D:\proyectos\mate`; falta probar sin carpeta desde la UI. |
 | Aviso al terminar | La bienvenida y la guía de Herdr describen avisos para agentes. | No se probó ningún evento de agente. No prometer notificación Mate todavía. |
 | Terminal contextual | La terminal ya vive dentro de la ventana. `pane.split:right` abrió `t2` en el mismo directorio que `t1`; `keys.json` vincula `Ctrl+Shift+O` a esa acción. | Falta prueba manual del atajo y evaluación de UX. |

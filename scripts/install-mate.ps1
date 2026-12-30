@@ -15,6 +15,7 @@ $modules = @{
     'mate-preview' = @('mod.json', 'main.js', 'open.ps1')
     'mate-history' = @('mod.json', 'main.js', 'data.js', 'lanes.js', 'LICENSE.upstream')
     'mate-session' = @('mod.json', 'main.js')
+    'mate-inbox' = @('mod.json', 'main.js', 'model.js')
 }
 
 foreach ($path in @($configPath, $layoutDir, $modRoot, $themeRoot)) {

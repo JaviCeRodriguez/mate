@@ -43,3 +43,10 @@ La escena HTML no se pudo inspeccionar en el navegador automatizado: su polític
 ## Nueva sesión
 
 Se agregó la entrada visible y su diálogo para crear un espacio local con o sin carpeta. No se ejecutaron pruebas ni se accionó el flujo en Herdr, según el pedido del usuario. La evidencia anterior de M1 no cubre esta función.
+
+## Lista de sesiones
+
+- `npm test`, `powershell -NoProfile -File scripts/test-install-mate.ps1`, `herdr-app check mods/mate-inbox` y `git diff --check` pasaron. El fixture del modelo cubre `blocked`, `working`, `done`, sesión sin proyecto, archivo y conservación de la marca `done` tras volver a `idle`.
+- En Herdr para Windows, la lista mostró **Mate** y **Sin proyecto** simultáneamente bajo **En curso**. [Captura revisada](../screenshots/mate-sessions-windows.jpg). `herdr-app status` informó layout `mate`, sin errores.
+- Archivar la sesión sin proyecto la movió a **Archivadas** y la terminal siguió visible. Restaurar la devolvió a **En curso**. No se inició ningún agente ni inferencia.
+- La prueba de estados `blocked`/`working`/`done` es simulada. La lista no demuestra aún notificaciones ni transición de un proveedor autenticado.

@@ -14,8 +14,7 @@
       "divider": { "width": 1, "color": "border" },
       "children": [
         { "id": "new-session", "type": "block", "size": { "px": 64 }, "content": { "mod": "mate-session" } },
-        { "id": "spaces", "type": "block", "content": { "mod": "spaces" } },
-        { "id": "agents", "type": "block", "content": { "mod": "agents" } }
+        { "id": "sessions", "type": "block", "content": { "mod": "mate-inbox" } }
       ]
     },
     {

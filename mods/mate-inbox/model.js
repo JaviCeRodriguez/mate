@@ -9,7 +9,7 @@ export function rememberFinished(spaces, previous = {}, now = Date.now()) {
   return next;
 }
 
-export function sessions(spaces, agents, finished = {}, home = "", panes = []) {
+export function sessions(spaces, agents, finished = {}, home = "", panes = [], titleForTab = null) {
   const byTab = new Map();
   for (const agent of agents) {
     const current = byTab.get(agent.tab);
@@ -26,7 +26,7 @@ export function sessions(spaces, agents, finished = {}, home = "", panes = []) {
       : tab.settled ? "archived"
       : status === "done" || Boolean(finished[tab.id]) ? "finished" : "active";
     const project = !space.named && (space.name === "~" || (home && space.folder === home)) ? "Sin proyecto" : space.name;
-    const title = tab.named ? tab.name : agent?.title || agent?.program?.name || "Terminal";
+    const title = titleForTab ? titleForTab(tab, space, panes) : tab.named ? tab.name : agent?.title || agent?.program?.name || "Terminal";
     const state = draft ? "Borrador"
       : status === "blocked" ? "Necesita atención"
       : status === "working" ? "Trabajando"

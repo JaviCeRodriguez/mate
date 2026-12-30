@@ -1,7 +1,8 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, agents, panes, home, run, theme, setShared } from "herdr";
+import { spaces, agents, panes, home, run, theme, setShared, openOverlay } from "herdr";
 import { rememberFinished, sessions, filterSessions } from "./model.js";
+import { tabTitle } from "./tab-title.js";
 
 const LABELS = [
   ["attention", "Necesitan atención"],
@@ -31,6 +32,12 @@ export default class MateInbox extends View {
 
   archive(row) {
     run(row.section === "archived" ? "tab.unsettle" : "tab.settle", { id: row.id });
+  }
+
+  close(row) {
+    if (row.draft) openOverlay({ mod: "mate-tabbar", kind: "dialog", width: 360, height: 166,
+      props: { mode: "confirm-close", tab: row.id, title: row.title } });
+    else run("tab.close", { id: row.id });
   }
 
   section(key, title, rows, t) {
@@ -77,7 +84,12 @@ export default class MateInbox extends View {
           .text_color(t.dim).cursor_pointer().role("button").accessibility_label(`${action} ${row.title}`)
           .hover((s) => s.bg(t.raised).text_color(t.accent))
           .on_click((_event, cx) => { cx.stop_propagation(); this.archive(row); })
-          .child(svg("mods/mate-inbox/icons/archive.svg").size(14))));
+          .child(svg("mods/mate-inbox/icons/archive.svg").size(14)))
+        .child(div().id(`inbox-close-${row.id}`).size(20).flex().items_center().justify_center().rounded(4)
+          .text_size(15).text_color(t.dim).cursor_pointer().role("button")
+          .accessibility_label(`Cerrar ${row.title}`)
+          .hover((s) => s.bg(t.raised).text_color(t.foreground))
+          .on_click((_event, cx) => { cx.stop_propagation(); this.close(row); }).child("×")));
   }
 
   render() {
@@ -87,7 +99,7 @@ export default class MateInbox extends View {
       this.finished = next;
       localStorage.setItem("finished", JSON.stringify(next));
     }
-    const groups = filterSessions(sessions(all, agents(), this.finished, home(), panes()), this.search.value(), this.projectFilter);
+    const groups = filterSessions(sessions(all, agents(), this.finished, home(), panes(), tabTitle), this.search.value(), this.projectFilter);
     const t = theme();
     const total = Object.values(groups).reduce((count, rows) => count + rows.length, 0);
     return v_flex().id("mate-inbox").size_full().min_h(0).bg(t.chrome).text_color(t.foreground)

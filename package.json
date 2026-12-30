@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node web/build.mjs",
-    "test": "node web/verify.mjs && node scripts/verify-layout.mjs && node scripts/test-history.mjs && node scripts/test-themes.mjs && node scripts/test-inbox.mjs && node scripts/test-compose.mjs && node scripts/test-new-tabs.mjs"
+    "test": "node web/verify.mjs && node scripts/verify-layout.mjs && node scripts/test-history.mjs && node scripts/test-themes.mjs && node scripts/test-inbox.mjs && node scripts/test-compose.mjs && node scripts/test-new-tabs.mjs && node scripts/test-tabbar.mjs"
   },
   "engines": {
     "node": ">=22"

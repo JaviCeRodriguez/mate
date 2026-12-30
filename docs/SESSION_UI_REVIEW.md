@@ -1,0 +1,22 @@
+# Revisión de sesiones: T3 Code, Orca y Mate
+
+Observado en las aplicaciones Windows el 30 de diciembre de 2026. Se usaron proyectos ya abiertos y no se enviaron mensajes ni se iniciaron agentes.
+
+## T3 Code 0.1.18
+
+- La barra izquierda agrupa hilos por proyecto, ofrece búsqueda y una acción de hilo nuevo. Cada tarjeta muestra proyecto, título y entorno. El estado de hilos terminados aparece aparte.
+- En un hilo existente, la zona central separa mensaje de la persona, actividad plegable y respuesta. El compositor permanece abajo, con modelo, esfuerzo y permisos visibles junto al campo de texto.
+- El panel derecho reúne entorno, checkout, editor, rama y cambios. El título del hilo aparece como ruta de navegación arriba. La terminal tiene un botón propio para mostrarse como panel secundario.
+- En **About**, la versión 0.1.18 figuraba **Up to Date**.
+
+## Orca 1.4.328
+
+- La barra izquierda agrupa workspaces por proyecto. La barra superior usa pestañas cerrables para agente, archivo, vista previa y terminal. El panel de terminal ofrece editar título, dividir y cerrar.
+- La nueva entrada **New** centra un compositor con selección de proyecto, agente y superficie de ejecución; las acciones de terminal, navegador y archivo están cerca. La bienvenida nueva ofrece una vista **Threads** plana como alternativa a agrupar agentes por workspace.
+- Orca descargó y aplicó automáticamente 1.4.328 durante la revisión. El cambio a la versión nueva se comprobó con `orca --version` y `orca status`.
+
+## Mate y siguiente paso
+
+Mate ya tenía lista de sesiones, estados, compositor inicial y panel de terminal administrado por Herdr. Esta iteración hizo legibles los títulos, separó cierre de archivo y volvió accesible la × desde pestañas y tarjetas. El cierre de un borrador mantiene el diálogo de descarte.
+
+La mejora visual siguiente puede ordenar la cabecera de sesión, hacer persistente el contexto de proyecto/agente y pulir el compositor para una ventana estrecha. Una conversación nativa con mensajes, actividad y respuestas como en T3 Code necesita datos estructurados y cancelación fiable del proveedor. La API de mods de Herdr usada por Mate solo expone paneles y estados de agentes, no una transcripción estructurada. Esa capacidad requiere un ADR propio, contratos y pruebas de cancelación antes de añadir cualquier proveedor. Hasta entonces, el chat posterior al primer mensaje permanece en el CLI oficial dentro de la terminal.

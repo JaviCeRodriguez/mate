@@ -1,6 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, panes, props, theme, run, openOverlay, closeOverlay, setShared, notify } from "herdr";
+import { tabTitle } from "./model.js";
 
 const OPTIONS = [
   ["chat", "Chat con agente", "Escribí el primer mensaje y elegí agente, modelo y esfuerzo."],
@@ -70,16 +71,18 @@ export default class MateTabbar extends View {
     const allPanes = panes();
     return h_flex().id("mate-tabbar").size_full().px(7).gap(5).items_center().bg(t.chrome)
       .child(h_flex().flex_1().min_w(0).h_full().gap(4).overflow_hidden().items_center()
-        .children((space?.tabs ?? []).map((tab) => h_flex().id(`mate-tab-${tab.id}`).h(26).px(8).gap(6).items_center()
+        .children((space?.tabs ?? []).map((tab) => h_flex().id(`mate-tab-${tab.id}`).h(30).px(9).gap(6).items_center()
           .rounded(5).bg(tab.active ? t.selected : t.chrome).cursor_pointer()
           .on_click(() => run("tab.select", { id: tab.id }))
           .child(div().text_color(tab.active ? t.accent : t.muted)
             .child(icon(tabKind(allPanes.find((pane) => pane.tab === tab.id)?.mod), 13)))
-          .child(div().max_w(150).truncate().text_size(11).text_color(t.foreground)
-            .child(tab.named ? tab.name : allPanes.find((pane) => pane.tab === tab.id)?.title || tab.name))
-          .child(div().id(`mate-tab-close-${tab.id}`).text_size(12).text_color(t.muted).cursor_pointer()
+          .child(div().max_w(170).truncate().text_size(11).text_color(t.foreground)
+            .child(tabTitle(tab, space, allPanes)))
+          .child(div().id(`mate-tab-close-${tab.id}`).size(19).flex().items_center().justify_center()
+            .rounded(4).text_size(14).text_color(t.muted).cursor_pointer()
             .role("button").accessibility_label(`Cerrar ${tab.name}`)
-            .on_click((event) => { event.stop_propagation(); this.closeTab(tab); }).child("×")))))
+            .hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click((_event, cx) => { cx.stop_propagation(); this.closeTab(tab); }).child("×")))))
       .child(div().id("mate-tab-new").size(26).flex().items_center().justify_center().rounded(5)
         .text_size(17).text_color(t.foreground).cursor_pointer().role("button")
         .accessibility_label("Abrir opciones de nueva pestaña")
